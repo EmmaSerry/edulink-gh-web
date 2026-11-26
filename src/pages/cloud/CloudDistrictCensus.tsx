@@ -4,6 +4,7 @@ import { CensusService } from "@services/cloud/CensusService";
 import { CensusSummary } from "@components/census/CensusSummary";
 import { CensusSubmissions } from "@components/census/CensusSubmissions";
 import { CensusSchoolModal } from "@components/census/CensusSchoolModal";
+import { CensusViewers } from "@components/census/CensusViewers";
 import { Aurora, CensusFx } from "@components/census/censusFx";
 import { downloadTablePdf } from "@components/census/pdfWriter";
 import { downloadXlsx } from "@components/census/xlsxWriter";
@@ -236,9 +237,18 @@ function tableMarkup(t: Table): string {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
-type TabId = "summary" | "reports" | "find" | "submissions";
+type TabId = "summary" | "reports" | "find" | "submissions" | "officers";
 
-export function CloudDistrictCensus() {
+export interface CensusViewerContext {
+  session: string;
+  name: string;
+  title?: string | null;
+  district?: string;
+  onSignOut: () => void;
+  onExpired: () => void;
+}
+
+export function CloudDistrictCensus({ viewer }: { viewer?: CensusViewerContext } = {}) {
   const [rows, setRows] = useState<CensusRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("summary");
@@ -264,13 +274,20 @@ export function CloudDistrictCensus() {
   const [open, setOpen] = useState<{ id: string | null; edit: boolean } | null>(null);
 
   useEffect(() => {
-    CensusService.list()
+    (viewer ? CensusService.viewList(viewer.session) : CensusService.list())
       .then(setRows)
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load the census data."));
-    // number of school submissions waiting (ignored until the submissions SQL has been run)
-    CensusService.submissions()
-      .then((s) => setPendingSubs(s.filter((x) => x.status === "pending").length))
-      .catch(() => undefined);
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : "Could not load the census data.";
+        if (viewer && /SESSION_EXPIRED/.test(msg)) return viewer.onExpired();
+        setError(msg);
+      });
+    // number of school submissions waiting (ignored until the submissions SQL has been run). Officers never see this.
+    if (!viewer) {
+      CensusService.submissions()
+        .then((s) => setPendingSubs(s.filter((x) => x.status === "pending").length))
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const circuits = useMemo(
@@ -554,23 +571,33 @@ export function CloudDistrictCensus() {
         <div>
           <h1 className="h3 mb-1">District school census</h1>
           <div className="text-muted small">
-            Wassa Amenfi Central District. The district's own schools survey, separate from the schools registered on EduLink GH. All figures can be edited.
+            {viewer
+              ? `${viewer.district ?? "District"}. Read-only view for ${viewer.name}${viewer.title ? `, ${viewer.title}` : ""}.`
+              : "Wassa Amenfi Central District. The district's own schools survey, separate from the schools registered on EduLink GH. All figures can be edited."}
           </div>
         </div>
-        <button type="button" className="btn btn-light btn-sm" onClick={() => setOpen({ id: null, edit: true })}>
-          <i className="bi bi-plus-circle me-1" />Add a school
-        </button>
+        {viewer ? (
+          <button type="button" className="btn btn-light btn-sm" onClick={viewer.onSignOut}>
+            <i className="bi bi-box-arrow-right me-1" />Sign out
+          </button>
+        ) : (
+          <button type="button" className="btn btn-light btn-sm" onClick={() => setOpen({ id: null, edit: true })}>
+            <i className="bi bi-plus-circle me-1" />Add a school
+          </button>
+        )}
       </div>
 
       <ul className="nav nav-pills cx-pills mb-3">
-        {([["summary", "Summary and charts"], ["reports", "Reports and downloads"], ["find", "Find a school"], ["submissions", "School submissions"]] as [TabId, string][]).map(([id, label]) => (
+        {(([["summary", "Summary and charts"], ["reports", "Reports and downloads"], ["find", "Find a school"], ["submissions", "School submissions"], ["officers", "Officer access"]] as [TabId, string][]).filter(([id]) => !viewer || (id !== "submissions" && id !== "officers"))).map(([id, label]) => (
           <li className="nav-item" key={id}>
             <button type="button" className={`nav-link ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>{label}{id === "submissions" && pendingSubs > 0 && <span className="badge bg-danger ms-2">{pendingSubs}</span>}</button>
           </li>
         ))}
       </ul>
 
-      {tab !== "find" && tab !== "submissions" && filtersBar}
+      {tab !== "find" && tab !== "submissions" && tab !== "officers" && filtersBar}
+
+      {tab === "officers" && !viewer && <CensusViewers />}
 
       {tab === "submissions" && (
         <CensusSubmissions
@@ -753,6 +780,8 @@ export function CloudDistrictCensus() {
           circuits={circuits}
           levels={levels}
           startEditing={open.edit}
+          readOnly={!!viewer}
+          viewSession={viewer?.session}
           onClose={() => setOpen(null)}
           onSaved={onSaved}
           onDeleted={(id) => setRows((prev) => (prev ?? []).filter((r) => r.id !== id))}

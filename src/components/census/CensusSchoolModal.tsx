@@ -13,6 +13,10 @@ interface Props {
   circuits: string[];
   levels: string[];
   startEditing?: boolean;
+  /** Officer view: no editing, no deleting. */
+  readOnly?: boolean;
+  /** Officer session, used to read the change history without an account. */
+  viewSession?: string;
   onClose: () => void;
   onSaved: (row: CensusRow) => void;
   onDeleted: (id: string) => void;
@@ -67,9 +71,9 @@ function show(v: unknown): string {
   return String(v);
 }
 
-export function CensusSchoolModal({ row, districtId, circuits, levels, startEditing, onClose, onSaved, onDeleted }: Props) {
+export function CensusSchoolModal({ row, districtId, circuits, levels, startEditing, readOnly, viewSession, onClose, onSaved, onDeleted }: Props) {
   const creating = row === null;
-  const [editing, setEditing] = useState<boolean>(creating || !!startEditing);
+  const [editing, setEditing] = useState<boolean>(!readOnly && (creating || !!startEditing));
   const [text, setText] = useState<TextForm>(row ? toTextForm(row) : blankText());
   const [num, setNum] = useState<Record<string, string>>(toNumForm(row));
   const [followUp, setFollowUp] = useState<string[]>(row?.follow_up ?? []);
@@ -88,8 +92,8 @@ export function CensusSchoolModal({ row, districtId, circuits, levels, startEdit
 
   useEffect(() => {
     if (!row || !showHistory) return;
-    CensusService.history(row.id).then(setHistory).catch(() => setHistory([]));
-  }, [row, showHistory]);
+    (viewSession ? CensusService.viewHistory(viewSession, row.id) : CensusService.history(row.id)).then(setHistory).catch(() => setHistory([]));
+  }, [row, showHistory, viewSession]);
 
   const live: CensusRow | null = row;
   const a = aggregate(live ? [live] : []);
@@ -222,9 +226,11 @@ export function CensusSchoolModal({ row, districtId, circuits, levels, startEdit
           <div className="d-flex gap-2 flex-wrap">
             {!creating && !editing && (
               <>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing(true)}>
-                  <i className="bi bi-pencil-square me-1" />Edit
-                </button>
+                {!readOnly && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing(true)}>
+                    <i className="bi bi-pencil-square me-1" />Edit
+                  </button>
+                )}
                 <button type="button" className="btn btn-outline-secondary btn-sm" onClick={printProfile}>
                   <i className="bi bi-printer me-1" />Print
                 </button>
@@ -454,7 +460,7 @@ export function CensusSchoolModal({ row, districtId, circuits, levels, startEdit
           </div>
         )}
 
-        {editing && !creating && (
+        {editing && !creating && !readOnly && (
           <div className="mt-3">
             <button type="button" className="btn btn-outline-danger btn-sm" disabled={busy} onClick={remove}>
               <i className="bi bi-trash me-1" />Delete this school from the census

@@ -39,6 +39,23 @@ export interface FeePayment {
   paid_on: string;
   note: string | null;
 }
+export interface OfficeStaff {
+  id: string;
+  staff_name: string;
+  sex: string | null;
+  staff_id: string;
+  schedule: string;
+  active: boolean;
+  last_login_at: string | null;
+}
+export interface ViewerSession {
+  ok: boolean;
+  token?: string;
+  name?: string;
+  title?: string | null;
+  district?: string;
+  locked?: boolean;
+}
 export interface PublicInfo {
   ok: boolean;
   district?: string;
@@ -122,6 +139,33 @@ class CensusServiceImpl {
   }
   async deleteFeePayment(id: string): Promise<void> {
     await rest.rpc<unknown>("census_payment_delete", { p_id: id });
+  }
+
+  /* ---- District office staff (read-only, no account) ---- */
+  async officeStaff(): Promise<OfficeStaff[]> {
+    return rest.rpc<OfficeStaff[]>("office_staff_list", {});
+  }
+  async saveOfficeStaff(name: string, sex: string, staffId: string, schedule: string): Promise<void> {
+    await rest.rpc<unknown>("office_staff_save", { p_name: name, p_sex: sex, p_staff_id: staffId, p_schedule: schedule });
+  }
+  async setOfficeStaffActive(id: string, active: boolean): Promise<void> {
+    await rest.rpc<unknown>("office_staff_set_active", { p_id: id, p_active: active });
+  }
+  async deleteOfficeStaff(id: string): Promise<void> {
+    await rest.rpc<unknown>("office_staff_delete", { p_id: id });
+  }
+  /** Public: the roles shown in the sign-in drop-down. */
+  async viewRoles(): Promise<string[]> {
+    return rest.rpc<string[]>("census_view_roles", {});
+  }
+  async viewLogin(role: string, staffId: string): Promise<ViewerSession> {
+    return rest.rpc<ViewerSession>("census_view_login", { p_role: role, p_staff_id: staffId });
+  }
+  async viewList(session: string): Promise<CensusRow[]> {
+    return rest.rpc<CensusRow[]>("census_view_list", { p_session: session });
+  }
+  async viewHistory(session: string, schoolId: string): Promise<CensusLogRow[]> {
+    return rest.rpc<CensusLogRow[]>("census_view_history", { p_session: session, p_school: schoolId });
   }
 
   async history(schoolId: string): Promise<CensusLogRow[]> {
