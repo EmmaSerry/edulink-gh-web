@@ -5,6 +5,7 @@ import { CensusSummary } from "@components/census/CensusSummary";
 import { CensusSubmissions } from "@components/census/CensusSubmissions";
 import { CensusSchoolModal } from "@components/census/CensusSchoolModal";
 import { CensusViewers } from "@components/census/CensusViewers";
+import { CensusExtract } from "@components/census/CensusExtract";
 import { Aurora, CensusFx } from "@components/census/censusFx";
 import { downloadTablePdf } from "@components/census/pdfWriter";
 import { downloadXlsx } from "@components/census/xlsxWriter";
@@ -237,7 +238,7 @@ function tableMarkup(t: Table): string {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
-type TabId = "summary" | "reports" | "find" | "submissions" | "officers";
+type TabId = "summary" | "reports" | "find" | "submissions" | "officers" | "extract";
 
 export interface CensusViewerContext {
   session: string;
@@ -588,16 +589,18 @@ export function CloudDistrictCensus({ viewer }: { viewer?: CensusViewerContext }
       </div>
 
       <ul className="nav nav-pills cx-pills mb-3">
-        {(([["summary", "Summary and charts"], ["reports", "Reports and downloads"], ["find", "Find a school"], ["submissions", "School submissions"], ["officers", "Officer access"]] as [TabId, string][]).filter(([id]) => !viewer || (id !== "submissions" && id !== "officers"))).map(([id, label]) => (
+        {(([["summary", "Summary and charts"], ["reports", "Reports and downloads"], ["extract", "Enrolment extract"], ["find", "Find a school"], ["submissions", "School submissions"], ["officers", "Officer access"]] as [TabId, string][]).filter(([id]) => !viewer || (id !== "submissions" && id !== "officers"))).map(([id, label]) => (
           <li className="nav-item" key={id}>
             <button type="button" className={`nav-link ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>{label}{id === "submissions" && pendingSubs > 0 && <span className="badge bg-danger ms-2">{pendingSubs}</span>}</button>
           </li>
         ))}
       </ul>
 
-      {tab !== "find" && tab !== "submissions" && tab !== "officers" && filtersBar}
+      {tab !== "find" && tab !== "submissions" && tab !== "officers" && tab !== "extract" && filtersBar}
 
       {tab === "officers" && !viewer && <CensusViewers />}
+
+      {tab === "extract" && <CensusExtract rows={rows} district={viewer?.district ?? "Wassa Amenfi Central District"} />}
 
       {tab === "submissions" && (
         <CensusSubmissions
