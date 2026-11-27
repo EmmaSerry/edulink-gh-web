@@ -44,8 +44,8 @@ export function CensusExtract({ rows, district }: { rows: CensusRow[]; district:
       <h2 className="h6 mb-1">Enrolment extract</h2>
       <p className="text-muted small mb-3">
         Each circuit gets a page for its Public schools and a separate page for its Private schools (a long list continues on the next page).
-        Every school shows its class-by-class enrolment (boys and girls together) and its KG, Primary and JHS sums. Each group has its own totals,
-        and public and private are never added together. Download as Excel or Word.
+        Every school shows its enrolment class by class (boys and girls added together) with KG, Primary and JHS totals. Each group has its own
+        total row, and public and private are never added together. Download as Excel or Word.
       </p>
 
       <div className="mb-2 small fw-semibold">Circuits {picked.length === 0 && <span className="text-muted fw-normal">(all {allCircuits.length} included)</span>}</div>
@@ -75,7 +75,7 @@ export function CensusExtract({ rows, district }: { rows: CensusRow[]; district:
         </label>
         <label className="form-check-label">
           <input type="checkbox" className="form-check-input me-1" checked={nursery} onChange={(e) => setNursery(e.target.checked)} />
-          Include Nursery/Creche column
+          Include a Nursery/Creche (NUR) column and count it in TOTAL
         </label>
       </div>
 
