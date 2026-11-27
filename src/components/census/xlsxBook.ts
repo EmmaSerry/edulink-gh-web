@@ -18,6 +18,10 @@ export interface St {
   border?: string;
   fmt?: string;
   indent?: number;
+  /** Font name (default Calibri). */
+  font?: string;
+  /** false = locked (default); true = the cell stays editable when the sheet is protected */
+  unlocked?: boolean;
 }
 export interface Cell {
   v?: string | number | null;
@@ -124,7 +128,7 @@ class Styles {
     const key = JSON.stringify(s);
     const hit = this.cache.get(key);
     if (hit !== undefined) return hit;
-    const font = this.idx(this.fonts, `<font>${s.b ? "<b/>" : ""}${s.i ? "<i/>" : ""}<sz val="${s.sz ?? 11}"/><color rgb="${rgb(s.color ?? "#1b2a41")}"/><name val="Calibri"/></font>`);
+    const font = this.idx(this.fonts, `<font>${s.b ? "<b/>" : ""}${s.i ? "<i/>" : ""}<sz val="${s.sz ?? 11}"/><color rgb="${rgb(s.color ?? "#1b2a41")}"/><name val="${esc(s.font ?? "Calibri")}"/></font>`);
     let fill = 0;
     if (s.grad) fill = this.idx(this.fills, `<fill><gradientFill degree="${s.deg ?? 0}"><stop position="0"><color rgb="${rgb(s.grad[0])}"/></stop><stop position="1"><color rgb="${rgb(s.grad[1])}"/></stop></gradientFill></fill>`);
     else if (s.fill) fill = this.idx(this.fills, `<fill><patternFill patternType="solid"><fgColor rgb="${rgb(s.fill)}"/><bgColor indexed="64"/></patternFill></fill>`);
@@ -135,12 +139,14 @@ class Styles {
     }
     let nf = 0;
     if (s.fmt) {
-      const builtin: Record<string, number> = { "0": 1, "0.00": 2, "#,##0": 3, "#,##0.00": 4, "0%": 9, "0.00%": 10 };
+      const builtin: Record<string, number> = { "@": 49, "0": 1, "0.00": 2, "#,##0": 3, "#,##0.00": 4, "0%": 9, "0.00%": 10 };
       if (builtin[s.fmt] !== undefined) nf = builtin[s.fmt];
       else nf = 164 + this.idx(this.fmts, s.fmt);
     }
     const al = s.h || s.v || s.wrap || s.indent ? `<alignment${s.h ? ` horizontal="${s.h}"` : ""}${s.v ? ` vertical="${s.v}"` : ""}${s.wrap ? ' wrapText="1"' : ""}${s.indent ? ` indent="${s.indent}"` : ""}/>` : "";
-    const xf = `<xf numFmtId="${nf}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1"${fill ? ' applyFill="1"' : ""}${border ? ' applyBorder="1"' : ""}${nf ? ' applyNumberFormat="1"' : ""}${al ? ' applyAlignment="1">' + al + "</xf>" : "/>"}`;
+    const prot = s.unlocked ? '<protection locked="0"/>' : "";
+    const inner = al + prot;
+    const xf = `<xf numFmtId="${nf}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1"${fill ? ' applyFill="1"' : ""}${border ? ' applyBorder="1"' : ""}${nf ? ' applyNumberFormat="1"' : ""}${al ? ' applyAlignment="1"' : ""}${prot ? ' applyProtection="1"' : ""}${inner ? ">" + inner + "</xf>" : "/>"}`;
     this.xfs.push(xf);
     const n = this.xfs.length - 1;
     this.cache.set(key, n);
@@ -154,7 +160,7 @@ class Styles {
       `<fonts count="${this.fonts.length}">${this.fonts.join("")}</fonts><fills count="${this.fills.length}">${this.fills.join("")}</fills>` +
       `<borders count="${this.borders.length}">${this.borders.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="${this.xfs.length}">${this.xfs.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
-      `<dxfs count="3">${dxf("#198754", "#ffffff")}${dxf("#dc3545", "#ffffff")}${dxf("#6c757d", "#ffffff")}</dxfs></styleSheet>`
+      `<dxfs count="5">${dxf("#198754", "#ffffff")}${dxf("#dc3545", "#ffffff")}${dxf("#6c757d", "#ffffff")}${dxf("#FDE8EA", "#7A0F1C")}${dxf("#E3F6EA", "#0A5C3F")}</dxfs></styleSheet>`
     );
   }
 }
@@ -169,6 +175,10 @@ export class Sheet {
   freeze: [number, number] | null = null;
   chart: ChartSpec | null = null;
   tab?: string;
+  hidden = false;
+  validations: string[] = [];
+  /** sheet protection password (legacy hash); undefined = sheet not protected */
+  protectPw?: string;
   constructor(public name: string) {}
   set(r: number, c: number, cell: Cell) {
     if (!this.rows.has(r)) this.rows.set(r, new Map());
@@ -188,6 +198,19 @@ export class Sheet {
   status(range: string, rules: [string, 0 | 1 | 2][]) {
     this.cfs.push(`<conditionalFormatting sqref="${range}">${rules.map(([t, d]) => `<cfRule type="cellIs" dxfId="${d}" priority="__P__" operator="equal"><formula>"${t}"</formula></cfRule>`).join("")}</conditionalFormatting>`);
   }
+}
+
+/** Excel's classic sheet-protection password hash. */
+export function pwHash(pw: string): string {
+  let h = 0;
+  for (let i = pw.length - 1; i >= 0; i--) {
+    h = ((h >> 14) & 1) | ((h << 1) & 0x7fff);
+    h ^= pw.charCodeAt(i);
+  }
+  h = ((h >> 14) & 1) | ((h << 1) & 0x7fff);
+  h ^= pw.length;
+  h ^= 0xce4b;
+  return h.toString(16).toUpperCase().padStart(4, "0");
 }
 
 export function downloadBook(filename: string, sheets: Sheet[]): void {
@@ -228,7 +251,7 @@ export function downloadBook(filename: string, sheets: Sheet[]): void {
         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
         `<sheetPr>${sh.tab ? `<tabColor rgb="${rgb(sh.tab)}"/>` : ""}<pageSetUpPr fitToPage="1"/></sheetPr>` +
         `<sheetViews><sheetView workbookViewId="0" showGridLines="0"${si === 0 ? ' tabSelected="1"' : ""}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/>` +
-        `<cols>${cols}</cols><sheetData>${rowsXml}</sheetData>${merges}${cf}${links}` +
+        `<cols>${cols}</cols><sheetData>${rowsXml}</sheetData>${sh.protectPw !== undefined ? `<sheetProtection password="${pwHash(sh.protectPw)}" sheet="1" objects="1" scenarios="1" formatColumns="0" formatRows="0"/>` : ""}${merges}${cf}${sh.validations.length ? `<dataValidations count="${sh.validations.length}">${sh.validations.join("")}</dataValidations>` : ""}${links}` +
         `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>` +
         `${sh.chart ? '<drawing r:id="rId1"/>' : ""}</worksheet>`,
     });
@@ -266,7 +289,7 @@ export function downloadBook(filename: string, sheets: Sheet[]): void {
     `</Types>`;
   const wb =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>` +
-    sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("") +
+    sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("") +
     `</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   const wbRels =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +

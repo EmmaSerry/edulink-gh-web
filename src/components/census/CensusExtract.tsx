@@ -43,8 +43,9 @@ export function CensusExtract({ rows, district }: { rows: CensusRow[]; district:
     <div className="actrs-card p-3 mb-3">
       <h2 className="h6 mb-1">Enrolment extract</h2>
       <p className="text-muted small mb-3">
-        One circuit per page. Under each circuit, Public schools are listed apart from Private schools, with each school's class-by-class
-        enrolment (boys and girls together) and its KG, Primary and JHS sums. Download it as Excel or Word.
+        Each circuit gets a page for its Public schools and a separate page for its Private schools (a long list continues on the next page).
+        Every school shows its class-by-class enrolment (boys and girls together) and its KG, Primary and JHS sums. Each group has its own totals,
+        and public and private are never added together. Download as Excel or Word.
       </p>
 
       <div className="mb-2 small fw-semibold">Circuits {picked.length === 0 && <span className="text-muted fw-normal">(all {allCircuits.length} included)</span>}</div>

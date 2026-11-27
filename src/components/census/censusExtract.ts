@@ -1,7 +1,7 @@
 /**
- * Enrolment extract: one circuit per page / sheet, Public schools then Private schools, class-by-class boys and
- * girls side by side, plus KG / Primary / JHS sums for every school. Written as a real Excel workbook and a real
- * Word document (both built here, no library).
+ * Enrolment extract: for every circuit, one page (Excel sheet) of Public schools and one of Private schools. Each school
+ * shows class-by-class boys and girls together plus its KG / Primary / JHS sums; each group has its own totals only
+ * (public and private are never added together). Times New Roman, 14pt or larger. Real Excel and Word files, no library.
  */
 import { Sheet, downloadBook } from "./xlsxBook";
 import { CLASS_ROWS, PRIMARY_KEYS, JHS_KEYS, titleCase, type CensusRow } from "./censusModel";
@@ -84,106 +84,59 @@ const safeName = (s: string) => s.replace(/[\\/?*[\]:]/g, " ").slice(0, 31);
 
 /* ------------------------------ Excel ------------------------------ */
 export function downloadExtractXlsx(filename: string, data: ExtractCircuit[], o: ExtractOptions): void {
+  const F = "Times New Roman";
   const NAVY = "#0A1F44";
-  const head = { b: true, color: "#FFFFFF", fill: NAVY, h: "center" as const, v: "center" as const, wrap: true, border: "#8FA3C2" };
-  const sub = { b: true, color: "#0A1F44", fill: "#DCE6F5", h: "center" as const, border: "#8FA3C2", sz: 10 };
-  const cell = { border: "#C9D3E3", fmt: "#,##0", h: "center" as const };
-  const nameCell = { border: "#C9D3E3" };
-  const sumCell = { border: "#C9D3E3", fmt: "#,##0", h: "center" as const, fill: "#EEF6EE" };
-  const totName = { b: true, fill: "#E3EBF7", border: "#8FA3C2" };
-  const totCell = { b: true, fill: "#E3EBF7", border: "#8FA3C2", fmt: "#,##0", h: "center" as const };
+  const head = { font: F, sz: 14, b: true, color: "#FFFFFF", fill: NAVY, h: "center" as const, v: "center" as const, wrap: true, border: "#6F7F99" };
+  const headGreen = { ...head, fill: "#1B5E20" };
+  const lab = { font: F, sz: 14, border: "#9AA7BD", h: "center" as const, v: "center" as const, color: "#333333" };
+  const num = { font: F, sz: 14, border: "#9AA7BD", fmt: "#,##0", h: "center" as const, v: "center" as const };
+  const numSum = { ...num, fill: "#EEF6EE" };
+  const name = { font: F, sz: 14, border: "#9AA7BD", v: "center" as const, wrap: true };
+  const tot = { ...num, b: true, fill: "#E3EBF7" };
+  const totName = { ...name, b: true, fill: "#E3EBF7" };
+  const totLab = { ...lab, b: true, fill: "#E3EBF7" };
   const cols = classCols(o.nursery);
-  const levels: [string, keyof ExtractLine][] = [["KG", "kg"], ["Primary", "pri"], ["JHS", "jhs"], ["All levels", "all"]];
+  const sums: [string, keyof ExtractLine][] = [["KG", "kg"], ["Primary", "pri"], ["JHS", "jhs"], ["All levels", "all"]];
+  const nCols = 2 + cols.length + sums.length;
   const sheets: Sheet[] = [];
+  const used = new Set<string>();
 
-  // Summary sheet
-  const sm = new Sheet("Summary");
-  sm.widths = [34, 12, 12, 12, 12, 12, 12];
-  sm.merge(1, 1, 1, 7, { v: `${o.district}: enrolment by circuit`, s: { b: true, sz: 16, color: NAVY } });
-  ["Circuit", "Public schools", "Private schools", "Boys", "Girls", "Total", ""].forEach((h, i) => h && sm.set(3, i + 1, { v: h, s: head }));
-  let r = 4;
-  const grand = sum(data.map((c) => c.total), "All circuits");
-  let gPub = 0;
-  let gPri = 0;
   for (const c of data) {
-    const pub = c.groups.find((g) => g.label.startsWith("Public"))?.lines.length ?? 0;
-    const pri = c.groups.find((g) => g.label.startsWith("Private"))?.lines.length ?? 0;
-    gPub += pub;
-    gPri += pri;
-    sm.set(r, 1, { v: c.name, s: nameCell });
-    [pub, pri, c.total.all[0], c.total.all[1], T(c.total.all)].forEach((x, i) => sm.set(r, i + 2, { v: x, s: cell }));
-    r++;
-  }
-  sm.set(r, 1, { v: "All circuits", s: totName });
-  [gPub, gPri, grand.all[0], grand.all[1], T(grand.all)].forEach((x, i) => sm.set(r, i + 2, { v: x, s: totCell }));
-  sheets.push(sm);
-
-  const used = new Set<string>(["Summary"]);
-  for (const c of data) {
-    let nm = safeName(c.name + " circuit");
-    for (let i = 2; used.has(nm); i++) nm = safeName(c.name + " " + i);
-    used.add(nm);
-    const sh = new Sheet(nm);
-    const lastCol = 2 + cols.length * 2 + levels.length * 3;
-    sh.widths = [5, 34, ...cols.flatMap(() => [6.5, 6.5]), ...levels.flatMap(() => [8, 8, 9])];
-    sh.merge(1, 1, 1, lastCol, { v: `${c.name} Circuit: enrolment by class`, s: { b: true, sz: 16, color: NAVY } });
-    sh.merge(2, 1, 2, lastCol, { v: `${o.district}. Boys and girls side by side for each class; KG, Primary and JHS sums for every school.`, s: { i: true, color: "#444444" } });
-    let row = 4;
     for (const g of c.groups) {
-      sh.merge(row, 1, row, lastCol, { v: `${g.label} (${g.lines.length})`, s: { b: true, sz: 13, color: "#FFFFFF", fill: g.label.startsWith("Public") ? "#198754" : "#B35C00", v: "center" } });
+      const pub = g.label.startsWith("Public");
+      let nm = safeName(`${c.name} ${pub ? "Public" : "Private"}`);
+      for (let i = 2; used.has(nm); i++) nm = safeName(`${c.name} ${pub ? "Public" : "Private"} ${i}`);
+      used.add(nm);
+      const sh = new Sheet(nm);
+      sh.widths = [40, 10, ...cols.map(() => 12), ...sums.map(() => 14)];
+      sh.merge(1, 1, 1, nCols, { v: `${c.name} Circuit: ${g.label} (${g.lines.length})`, s: { font: F, sz: 20, b: true, color: pub ? "#146C43" : "#B35C00", v: "center" } });
+      sh.heights.set(1, 34);
+      sh.merge(2, 1, 2, nCols, { v: `${o.district}. Each school shows Boys, Girls and Total for every class, then its KG, Primary, JHS and All levels sums.`, s: { font: F, sz: 14, i: true, color: "#444444", wrap: true } });
+      sh.heights.set(2, 40);
+      let row = 4;
+      sh.merge(row, 1, row, 2, { v: "School", s: head });
+      cols.forEach((k, i) => sh.set(row, 3 + i, { v: k.label, s: head }));
+      sums.forEach(([lbl], i) => sh.set(row, 3 + cols.length + i, { v: lbl === "All levels" ? "All levels" : `${lbl} total`, s: headGreen }));
+      sh.heights.set(row, 46);
+      sh.freeze = [row, 0];
       row++;
-      // header: two rows
-      sh.merge(row, 1, row + 1, 1, { v: "No.", s: head });
-      sh.merge(row, 2, row + 1, 2, { v: "School", s: head });
-      let col = 3;
-      for (const k of cols) {
-        sh.merge(row, col, row, col + 1, { v: k.label, s: head });
-        sh.set(row + 1, col, { v: "Boys", s: sub });
-        sh.set(row + 1, col + 1, { v: "Girls", s: sub });
-        col += 2;
-      }
-      for (const [lab] of levels) {
-        sh.merge(row, col, row, col + 2, { v: lab === "All levels" ? "All levels" : `${lab} total`, s: { ...head, fill: "#1B5E20" } });
-        ["Boys", "Girls", "Total"].forEach((x, i) => sh.set(row + 1, col + i, { v: x, s: sub }));
-        col += 3;
-      }
-      row += 2;
-      const put = (l: ExtractLine, idx: number | null, isTotal: boolean) => {
-        sh.set(row, 1, { v: idx, s: isTotal ? totName : nameCell });
-        sh.set(row, 2, { v: l.name, s: isTotal ? totName : nameCell });
-        let cc = 3;
-        for (const k of cols) {
-          sh.set(row, cc, { v: l.cls[k.key][0], s: isTotal ? totCell : cell });
-          sh.set(row, cc + 1, { v: l.cls[k.key][1], s: isTotal ? totCell : cell });
-          cc += 2;
+      const block = (l: ExtractLine, isTot: boolean) => {
+        const nameS = isTot ? totName : name;
+        sh.merge(row, 1, row + 2, 1, { v: l.name, s: nameS });
+        const labs = ["Boys", "Girls", "Total"];
+        for (let r = 0; r < 3; r++) {
+          sh.set(row + r, 2, { v: labs[r], s: isTot ? totLab : lab });
+          sh.heights.set(row + r, 22);
+          const val = (p: [number, number]) => (r === 0 ? p[0] : r === 1 ? p[1] : T(p));
+          cols.forEach((k, i) => sh.set(row + r, 3 + i, { v: val(l.cls[k.key]), s: isTot ? tot : r === 2 ? { ...num, b: true } : num }));
+          sums.forEach(([, key], i) => sh.set(row + r, 3 + cols.length + i, { v: val(l[key] as [number, number]), s: isTot ? tot : { ...numSum, b: r === 2 } }));
         }
-        for (const [, key] of levels) {
-          const p = l[key] as [number, number];
-          sh.set(row, cc, { v: p[0], s: isTotal ? totCell : sumCell });
-          sh.set(row, cc + 1, { v: p[1], s: isTotal ? totCell : sumCell });
-          sh.set(row, cc + 2, { v: T(p), s: isTotal ? totCell : { ...sumCell, b: true } });
-          cc += 3;
-        }
-        row++;
+        row += 3;
       };
-      g.lines.forEach((l, i) => put(l, i + 1, false));
-      put(g.total, null, true);
-      row += 1;
+      g.lines.forEach((l) => block(l, false));
+      block(g.total, true);
+      sheets.push(sh);
     }
-    sh.merge(row, 1, row, 2, { v: `${c.name} circuit total`, s: totName });
-    let cc = 3;
-    for (const k of cols) {
-      sh.set(row, cc, { v: c.total.cls[k.key][0], s: totCell });
-      sh.set(row, cc + 1, { v: c.total.cls[k.key][1], s: totCell });
-      cc += 2;
-    }
-    for (const [, key] of levels) {
-      const p = c.total[key] as [number, number];
-      [p[0], p[1], T(p)].forEach((x, i) => sh.set(row, cc + i, { v: x, s: totCell }));
-      cc += 3;
-    }
-    sh.freeze = [0, 2];
-    sheets.push(sh);
   }
   downloadBook(filename, sheets);
 }
@@ -254,86 +207,88 @@ function zipStore(files: { name: string; data: Uint8Array }[]): Uint8Array {
 const xe = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] as string).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
 const n0 = (v: number) => v.toLocaleString("en-GB");
 
+const FONT = `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/>`;
+function run(text: string, o: { sz?: number; b?: boolean; i?: boolean; color?: string } = {}): string {
+  return `<w:r><w:rPr>${FONT}${o.b ? "<w:b/>" : ""}${o.i ? "<w:i/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}<w:sz w:val="${o.sz ?? 28}"/></w:rPr><w:t xml:space="preserve">${xe(text)}</w:t></w:r>`;
+}
 function para(text: string, o: { sz?: number; b?: boolean; i?: boolean; color?: string; before?: boolean; after?: number } = {}): string {
+  return `<w:p><w:pPr>${o.before ? "<w:pageBreakBefore/>" : ""}<w:spacing w:before="0" w:after="${o.after ?? 80}"/></w:pPr>${run(text, o)}</w:p>`;
+}
+/** A table cell. lines = one paragraph each (all 14pt+). vm: vertical merge ("start" | "cont"). */
+function tc(lines: string[], w: number, o: { fill?: string; b?: boolean; color?: string; left?: boolean; span?: number; vm?: "start" | "cont" } = {}): string {
+  const ps = (lines.length ? lines : [""]).map(
+    (t) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${o.left ? "left" : "center"}"/></w:pPr>${t ? run(t, { sz: 28, b: o.b, color: o.color }) : ""}</w:p>`
+  );
   return (
-    `<w:p><w:pPr>${o.before ? "<w:pageBreakBefore/>" : ""}<w:spacing w:before="0" w:after="${o.after ?? 80}"/></w:pPr>` +
-    `<w:r><w:rPr>${o.b ? "<w:b/>" : ""}${o.i ? "<w:i/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}<w:sz w:val="${o.sz ?? 20}"/></w:rPr><w:t xml:space="preserve">${xe(text)}</w:t></w:r></w:p>`
+    `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ""}${o.vm === "start" ? '<w:vMerge w:val="restart"/>' : o.vm === "cont" ? "<w:vMerge/>" : ""}` +
+    `${o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>${ps.join("")}</w:tc>`
   );
 }
-function tc(text: string, w: number, o: { fill?: string; b?: boolean; color?: string; left?: boolean; span?: number } = {}): string {
-  return (
-    `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ""}${o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>` +
-    `<w:p><w:pPr><w:spacing w:before="20" w:after="20"/><w:jc w:val="${o.left ? "left" : "center"}"/></w:pPr><w:r><w:rPr>${o.b ? "<w:b/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}<w:sz w:val="14"/></w:rPr><w:t xml:space="preserve">${xe(text)}</w:t></w:r></w:p></w:tc>`
-  );
-}
+const trow = (cells: string, hdr = false) => `<w:tr><w:trPr><w:cantSplit/>${hdr ? "<w:tblHeader/>" : ""}<w:trHeight w:val="430" w:hRule="atLeast"/></w:trPr>${cells}</w:tr>`;
 
 export function downloadExtractDocx(filename: string, data: ExtractCircuit[], o: ExtractOptions): void {
   const cols = classCols(o.nursery);
-  const wSchool = 2800;
-  const wClass = o.nursery ? 700 : 780;
-  const wSum = 1000;
-  const grid = `<w:tblGrid><w:gridCol w:w="${wSchool}"/>${cols.map(() => `<w:gridCol w:w="${wClass}"/>`).join("")}${[0, 1, 2, 3].map(() => `<w:gridCol w:w="${wSum}"/>`).join("")}</w:tblGrid>`;
-  const borders = `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="9AA7BD"/>`).join("")}</w:tblBorders>`;
-  const pair = (p: [number, number]) => `${n0(p[0])} / ${n0(p[1])}`;
-  const sumTxt = (p: [number, number]) => `${n0(p[0])} / ${n0(p[1])} = ${n0(T(p))}`;
+  const wSchool = 2700;
+  const wAll = 1700;
+  const PAGE_W = 16838 - 2 * 400; // A4 landscape, 0.7 cm side margins: the table fills the page width
+  const wClass = Math.floor((PAGE_W - wSchool - wAll) / cols.length);
+  const tableW = wSchool + cols.length * wClass + wAll;
+  const grid = `<w:tblGrid><w:gridCol w:w="${wSchool}"/>${cols.map(() => `<w:gridCol w:w="${wClass}"/>`).join("")}<w:gridCol w:w="${wAll}"/></w:tblGrid>`;
+  const borders = `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map((b) => `<w:${b} w:val="single" w:sz="6" w:space="0" w:color="7C8AA5"/>`).join("")}</w:tblBorders>`;
+  const mar = `<w:tblCellMar><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar>`;
+  const pair = (p: [number, number]) => `${n0(p[0])}/${n0(p[1])}`;
+  const sumTxt = (p: [number, number]) => `${n0(p[0])}/${n0(p[1])}=${n0(T(p))}`;
+  const nurIdx = cols.findIndex((k) => k.key === "nur");
   const body: string[] = [];
 
-  // Summary page
-  body.push(para(`${o.district}: enrolment by circuit`, { sz: 32, b: true, color: "0A1F44", after: 60 }));
-  body.push(para("Enrolment extract. One circuit per page follows; Public schools are listed apart from Private schools.", { i: true, color: "444444", after: 160 }));
-  const sw = [4200, 1500, 1500, 1500, 1500, 1500];
-  const sRow = (cells: string[], hdr: boolean, tot = false) =>
-    `<w:tr>${hdr ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells.map((c, i) => tc(c, sw[i], { fill: hdr ? "0A1F44" : tot ? "E3EBF7" : undefined, b: hdr || tot, color: hdr ? "FFFFFF" : undefined, left: i === 0 })).join("")}</w:tr>`;
-  const grand = sum(data.map((c) => c.total), "All");
-  let gp = 0;
-  let gv = 0;
-  const sRows = data.map((c) => {
-    const pub = c.groups.find((g) => g.label.startsWith("Public"))?.lines.length ?? 0;
-    const pri = c.groups.find((g) => g.label.startsWith("Private"))?.lines.length ?? 0;
-    gp += pub;
-    gv += pri;
-    return sRow([c.name, String(pub), String(pri), n0(c.total.all[0]), n0(c.total.all[1]), n0(T(c.total.all))], false);
-  });
-  body.push(
-    `<w:tbl><w:tblPr><w:tblW w:w="${sw.reduce((a, b) => a + b, 0)}" w:type="dxa"/>${borders}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${sw.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>` +
-      sRow(["Circuit", "Public schools", "Private schools", "Boys", "Girls", "Total"], true) +
-      sRows.join("") +
-      sRow(["All circuits", String(gp), String(gv), n0(grand.all[0]), n0(grand.all[1]), n0(T(grand.all))], false, true) +
-      `</w:tbl>`
-  );
-
   for (const c of data) {
-    body.push(para(`${c.name} Circuit`, { sz: 30, b: true, color: "0A1F44", before: true, after: 40 }));
-    body.push(para("Each class shows Boys / Girls. The KG, Primary, JHS and All levels columns show Boys / Girls = Total.", { i: true, color: "444444", sz: 16, after: 100 }));
     for (const g of c.groups) {
       const pub = g.label.startsWith("Public");
-      body.push(para(`${g.label} (${g.lines.length})`, { sz: 22, b: true, color: pub ? "198754" : "B35C00", after: 60 }));
-      const hdr =
-        `<w:tr><w:trPr><w:tblHeader/></w:trPr>${tc("School", wSchool, { fill: "0A1F44", b: true, color: "FFFFFF", left: true })}` +
-        cols.map((k) => tc(k.label, wClass, { fill: "0A1F44", b: true, color: "FFFFFF" })).join("") +
-        ["KG", "Primary", "JHS", "All levels"].map((x) => tc(x, wSum, { fill: "1B5E20", b: true, color: "FFFFFF" })).join("") +
-        `</w:tr>`;
-      const line = (l: ExtractLine, tot: boolean) =>
-        `<w:tr><w:trPr><w:cantSplit/></w:trPr>${tc(l.name, wSchool, { left: true, b: tot, fill: tot ? "E3EBF7" : undefined })}` +
-        cols.map((k) => tc(pair(l.cls[k.key]), wClass, { b: tot, fill: tot ? "E3EBF7" : undefined })).join("") +
-        [l.kg, l.pri, l.jhs, l.all].map((p) => tc(sumTxt(p), wSum, { b: true, fill: tot ? "E3EBF7" : "EEF6EE" })).join("") +
-        `</w:tr>`;
+      body.push(para(`${c.name} Circuit: ${g.label} (${g.lines.length})`, { sz: 36, b: true, color: pub ? "146C43" : "B35C00", before: true, after: 40 }));
+      body.push(para("Each class shows Boys/Girls. Under it, the KG, Primary and JHS sums show Boys/Girls=Total. Nur. = Nursery/Creche.", { i: true, color: "444444", sz: 28, after: 100 }));
+
+      const hdr = trow(
+        tc(["School"], wSchool, { fill: "0A1F44", b: true, color: "FFFFFF", left: true }) +
+          cols.map((k) => tc([k.label.replace("Nursery / Creche", "Nur.")], wClass, { fill: "0A1F44", b: true, color: "FFFFFF" })).join("") +
+          tc(["All levels"], wAll, { fill: "1B5E20", b: true, color: "FFFFFF" }),
+        true
+      );
+      const block = (l: ExtractLine, isTot: boolean) => {
+        const fill = isTot ? "E3EBF7" : undefined;
+        const sumFill = isTot ? "E3EBF7" : "EEF6EE";
+        // row 1: school (merged down), each class Boys/Girls, All levels (merged down)
+        const r1 =
+          tc([l.name], wSchool, { left: true, b: isTot, fill, vm: "start" }) +
+          cols.map((k, i) => tc([pair(l.cls[k.key])], wClass, { b: isTot, fill, vm: i === nurIdx ? "start" : undefined })).join("") +
+          tc([`${n0(l.all[0])}/${n0(l.all[1])}`, `=${n0(T(l.all))}`], wAll, { b: true, fill: sumFill, vm: "start" });
+        // row 2: the level sums, each spanning its own classes
+        const kgSpan = cols.filter((k) => k.key === "kg1" || k.key === "kg2").length;
+        const priSpan = PRIMARY_KEYS.length;
+        const jhsSpan = JHS_KEYS.length;
+        const r2 =
+          tc([], wSchool, { vm: "cont", fill }) +
+          (nurIdx >= 0 ? tc([], wClass, { vm: "cont", fill }) : "") +
+          tc([`KG ${sumTxt(l.kg)}`], wClass * kgSpan, { span: kgSpan, b: true, fill: sumFill }) +
+          tc([`Primary ${sumTxt(l.pri)}`], wClass * priSpan, { span: priSpan, b: true, fill: sumFill }) +
+          tc([`JHS ${sumTxt(l.jhs)}`], wClass * jhsSpan, { span: jhsSpan, b: true, fill: sumFill }) +
+          tc([], wAll, { vm: "cont", fill: sumFill });
+        return trow(r1) + trow(r2);
+      };
       body.push(
-        `<w:tbl><w:tblPr><w:tblW w:w="${wSchool + cols.length * wClass + 4 * wSum}" w:type="dxa"/>${borders}<w:tblLayout w:type="fixed"/></w:tblPr>${grid}` +
+        `<w:tbl><w:tblPr><w:tblW w:w="${tableW}" w:type="dxa"/>${borders}<w:tblLayout w:type="fixed"/>${mar}</w:tblPr>${grid}` +
           hdr +
-          g.lines.map((l) => line(l, false)).join("") +
-          line(g.total, true) +
+          g.lines.map((l) => block(l, false)).join("") +
+          block(g.total, true) +
           `</w:tbl>`
       );
-      body.push(para("", { after: 120 }));
     }
-    body.push(para(`${c.name} circuit total: ${sumTxt(c.total.all)} (Boys / Girls = Total)`, { b: true, sz: 18 }));
   }
+  if (body.length === 0) body.push(para("Nothing to show.", {}));
 
   const doc =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
     body.join("") +
-    `<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    `<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="500" w:right="400" w:bottom="500" w:left="400" w:header="300" w:footer="300" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const files = [
     { name: "[Content_Types].xml", x: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>` },
     { name: "_rels/.rels", x: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>` },
