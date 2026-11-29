@@ -246,8 +246,7 @@ export function CloudStudentEdit() {
   if (!student || !bio || !guardian) return <div className="alert alert-warning">Student not found.</div>;
 
   const canDelete =
-    (profile?.role === "school_admin" || profile?.role === "district_admin" || profile?.role === "platform_admin") &&
-    student.status !== "ACTIVE";
+    profile?.role === "school_admin" || profile?.role === "district_admin" || profile?.role === "platform_admin";
   const studentFullName = [student.first_name, student.middle_name, student.last_name].filter(Boolean).join(" ");
 
   return (

@@ -46,9 +46,9 @@ import { CloudMockExamDetail } from "@pages/cloud/CloudMockExamDetail";
 import { CloudMockDistrict } from "@pages/cloud/CloudMockDistrict";
 import { RequireMockAccess } from "@components/RequireMockAccess";
 import { PublicHome } from "@pages/public/PublicHome";
-import { CensusViewPage } from "@pages/public/CensusViewPage";
 import { PublicGuide } from "@pages/public/PublicGuide";
 import { CloudCredentials } from "@pages/cloud/CloudCredentials";
+import { CloudDuplicates } from "@pages/cloud/CloudDuplicates";
 import { CensusSubmitPage } from "@pages/public/CensusSubmitPage";
 import { RequireAuth } from "@components/RequireAuth";
 import { RequireApprovedSchool } from "@components/RequireApprovedSchool";
@@ -78,7 +78,6 @@ export default function App() {
         <Route path="/guide" element={<PublicGuide />} />
         <Route path="/guide/:role" element={<PublicGuide />} />
         <Route path="/census-submit/:token" element={<CensusSubmitPage />} />
-        <Route path="/census-view" element={<CensusViewPage />} />
 
         <Route element={<CloudAuthLayout />}>
           <Route path="/login" element={<CloudLogin />} />
@@ -119,6 +118,14 @@ export default function App() {
             element={
               <RequireAdmin>
                 <CloudCredentials />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/duplicates"
+            element={
+              <RequireAdmin>
+                <CloudDuplicates />
               </RequireAdmin>
             }
           />

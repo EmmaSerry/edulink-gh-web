@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { rest } from "@/lib/supabaseClient";
 
 /**
- * "Delete permanently" for a learner who is no longer Active (archived,
- * withdrawn, transferred...). Only shown to school / district / platform
+ * "Delete permanently" for any learner (Active or not). Only shown to school / district / platform
  * admins. Uses the same remove_learner() database function as the Capture
  * app, which re-checks the caller's permission on the server.
  */
@@ -21,7 +20,7 @@ export function DeleteLearnerCard({ studentId, fullName }: { studentId: string; 
     setBusy(true);
     setError(null);
     try {
-      await rest.rpc<void>("remove_learner", { p_student_id: studentId, p_mode: "delete", p_reason: null });
+      await rest.rpc<unknown>("delete_learner_permanently", { p_student_id: studentId, p_reason: "Deleted by admin" });
       navigate("/students");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete this learner.");
@@ -34,7 +33,7 @@ export function DeleteLearnerCard({ studentId, fullName }: { studentId: string; 
       <h2 className="h6 fw-bold text-danger mb-2">Delete permanently</h2>
       <p className="small mb-2">
         This removes <strong>{fullName}</strong> and ALL their records (marks, attendance, fees, reports, guardian) for good.
-        It cannot be undone. If the learner only left the school, keep the record and set the status instead.
+        It cannot be undone. If the learner only left the school, keep the record and set the status instead. Use this for learners added twice by mistake.
       </p>
       {error && <div className="alert alert-danger py-2">{error}</div>}
       <label className="form-label small">Type the learner's full name to confirm</label>

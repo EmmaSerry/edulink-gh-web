@@ -69,6 +69,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/district-census", label: "School census", icon: "bi-clipboard-data", censusOnly: true },
   { path: "/accounts", label: "Accounts", icon: "bi-people-fill", districtOnly: true },
   { path: "/students", label: "Students", icon: "bi-people" },
+  { path: "/duplicates", label: "Duplicate learners", icon: "bi-files", adminOnly: true },
   { path: "/statistics", label: "Statistics", icon: "bi-bar-chart-line" },
   { path: "/staff", label: "Staff", icon: "bi-person-badge", adminOnly: true },
   { path: "/credentials", label: "Login credentials", icon: "bi-key", adminOnly: true },
