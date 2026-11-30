@@ -114,6 +114,15 @@ export function CloudAssessmentWorkspace() {
   // default (see CloudSkillSelectionService/report_skill_selection).
   const [skillSelection, setSkillSelection] = useState<Map<string, boolean>>(new Map());
   const [skillSelectionBusy, setSkillSelectionBusy] = useState<string | null>(null);
+  // Only the skills ticked under "Report skills" can be rated this term.
+  const visibleSkills = skills.filter((s) => skillSelection.get(s.id) ?? true);
+  useEffect(() => {
+    setSkillId((current) =>
+      skills.some((s) => s.id === current && (skillSelection.get(s.id) ?? true))
+        ? current
+        : skills.find((s) => skillSelection.get(s.id) ?? true)?.id ?? ""
+    );
+  }, [skills, skillSelection]);
 
   const [loadingClass, setLoadingClass] = useState(false);
   const [classError, setClassError] = useState<string | null>(null);
@@ -457,10 +466,13 @@ export function CloudAssessmentWorkspace() {
                   className="form-select"
                   value={skillId}
                   onChange={(e) => setSkillId(e.target.value)}
-                  disabled={skills.length === 0}
+                  disabled={visibleSkills.length === 0}
                 >
                   {skills.length === 0 && <option value="">No skills</option>}
-                  {skills.map((s) => (
+                  {skills.length > 0 && visibleSkills.length === 0 && (
+                    <option value="">Tick a skill below first</option>
+                  )}
+                  {visibleSkills.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.serial_number != null ? `${s.serial_number}. ` : ""}
                       {s.description}
@@ -720,7 +732,9 @@ export function CloudAssessmentWorkspace() {
                   {!loadingClass && students.length > 0 && !skillId && (
                     <tr>
                       <td colSpan={3} className="text-center text-muted py-4">
-                        Select a learning area and skill above to enter ratings.
+                        {skills.length > 0 && visibleSkills.length === 0
+                          ? "No skill is ticked for this term. Tick at least one skill under Report skills above to assess it."
+                          : "Select a learning area and skill above to enter ratings."}
                       </td>
                     </tr>
                   )}
