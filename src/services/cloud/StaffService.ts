@@ -62,6 +62,11 @@ class CloudStaffServiceImpl {
     return rest.rpc<UserProfileRow>("archive_staff", { p_user_id: userId });
   }
 
+  /** Erases the account and its sign-in for good (for accounts entered twice by mistake). */
+  async deletePermanently(userId: string): Promise<void> {
+    await rest.rpc<unknown>("delete_staff_permanently", { p_user_id: userId, p_reason: "Duplicate entry" });
+  }
+
   async reactivate(userId: string): Promise<UserProfileRow> {
     return rest.rpc<UserProfileRow>("reactivate_staff", { p_user_id: userId });
   }

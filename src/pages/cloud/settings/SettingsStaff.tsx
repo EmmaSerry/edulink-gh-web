@@ -32,6 +32,9 @@ export function SettingsStaff() {
   const [actionId, setActionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [deleting, setDeleting] = useState<UserProfileRow | null>(null);
+  const [typedName, setTypedName] = useState("");
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<UpdateStaffInput | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -78,6 +81,22 @@ export function SettingsStaff() {
       load();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not archive this staff member.");
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleting) return;
+    setActionId(deleting.id);
+    setActionError(null);
+    try {
+      await CloudStaffService.deletePermanently(deleting.id);
+      setDeleting(null);
+      setTypedName("");
+      load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not delete this staff account.");
     } finally {
       setActionId(null);
     }
@@ -143,6 +162,37 @@ export function SettingsStaff() {
       {loadError && <div className="alert alert-danger py-2">{loadError}</div>}
       {createError && <div className="alert alert-danger py-2">{createError}</div>}
       {actionError && <div className="alert alert-danger py-2">{actionError}</div>}
+
+      {deleting && (
+        <div className="actrs-card p-3 mb-3" style={{ borderColor: "#dc3545" }}>
+          <h3 className="h6 fw-bold text-danger mb-2">Delete {deleting.full_name} permanently?</h3>
+          <p className="small mb-2">
+            Use this for an account entered twice. The account and its sign-in are erased and cannot be recovered. Marks and
+            records the person entered stay, but no longer show their name. If they only left the school, use Archive instead.
+          </p>
+          <label className="form-label small">Type the full name to confirm</label>
+          <div className="d-flex gap-2 flex-wrap">
+            <input
+              className="form-control form-control-sm"
+              style={{ maxWidth: 320 }}
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+              placeholder={deleting.full_name}
+            />
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={actionId === deleting.id || typedName.trim().toLowerCase() !== deleting.full_name.trim().toLowerCase()}
+              onClick={handleDelete}
+            >
+              {actionId === deleting.id ? "Deleting…" : "Delete permanently"}
+            </button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setDeleting(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <form onSubmit={handleCreate} className="actrs-card p-3 mb-3">
@@ -315,6 +365,18 @@ export function SettingsStaff() {
                             Reactivate
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={actionId === s.id}
+                          onClick={() => {
+                            setDeleting(s);
+                            setTypedName("");
+                            setActionError(null);
+                          }}
+                        >
+                          Delete
+                        </button>
                       </div>
                     </td>
                   </tr>
