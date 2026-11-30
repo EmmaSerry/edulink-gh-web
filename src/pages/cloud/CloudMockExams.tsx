@@ -171,7 +171,7 @@ function MockSetupWizard({ onCreated, onNeedScheme }: { onCreated: (id: string) 
   const [schemes, setSchemes] = useState<SavedScheme[]>([]);
   const [catalogue, setCatalogue] = useState<CatalogueSubject[]>([]);
   const [eligible, setEligible] = useState<EligibleCandidate[]>([]);
-  const [showAll, setShowAll] = useState(false);
+  const [selClasses, setSelClasses] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -215,18 +215,33 @@ function MockSetupWizard({ onCreated, onNeedScheme }: { onCreated: (id: string) 
     })();
   }, []);
 
+  // Load every current learner once; the person picks the target class(es) in step 3.
   useEffect(() => {
-    MockExamService.eligibleCandidates(showAll)
+    MockExamService.eligibleCandidates(true)
       .then((list) => {
         setEligible(list);
         setChosen((prev) => {
           const next = { ...prev };
-          for (const c of list) if (!next[c.studentId]) next[c.studentId] = { included: c.isJhs3, excluded: false, reason: "" };
+          for (const c of list) if (!next[c.studentId]) next[c.studentId] = { included: true, excluded: false, reason: "" };
           return next;
         });
+        // JHS 3 classes are ticked to begin with; any other class can be ticked too.
+        setSelClasses(new Set(list.filter((c) => c.isJhs3).map((c) => c.classId)));
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load learners."));
-  }, [showAll]);
+  }, []);
+
+  const classOptions = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; count: number; isJhs3: boolean }>();
+    for (const c of eligible) {
+      const cur = m.get(c.classId) ?? { id: c.classId, name: c.className, count: 0, isJhs3: c.isJhs3 };
+      cur.count += 1;
+      m.set(c.classId, cur);
+    }
+    return [...m.values()].sort((a, b) => Number(b.isJhs3) - Number(a.isJhs3) || a.name.localeCompare(b.name));
+  }, [eligible]);
+
+  const shownLearners = useMemo(() => eligible.filter((c) => selClasses.has(c.classId)), [eligible, selClasses]);
 
   const scheme = schemes.find((s) => s.id === schemeId);
   useEffect(() => {
@@ -237,7 +252,7 @@ function MockSetupWizard({ onCreated, onNeedScheme }: { onCreated: (id: string) 
   const coreKeys = selectedSubjects.map((p) => p.coreKey).filter(Boolean);
   const coreOk = CORE_OPTIONS.every((o) => coreKeys.filter((k) => k === o.key).length === 1) && coreKeys.length === 4;
   const electives = selectedSubjects.filter((p) => !p.coreKey).length;
-  const chosenCandidates = useMemo(() => eligible.filter((c) => chosen[c.studentId]?.included), [eligible, chosen]);
+  const chosenCandidates = shownLearners;
   const missingReason = chosenCandidates.some((c) => chosen[c.studentId]?.excluded && !chosen[c.studentId]?.reason.trim());
 
   const step1Ok = name.trim() && yearId && schemeId;
@@ -414,23 +429,43 @@ function MockSetupWizard({ onCreated, onNeedScheme }: { onCreated: (id: string) 
 
         {step === 3 && (
           <div>
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <p className="small text-muted mb-0">Learners come from your existing student records. Nobody is copied or duplicated.</p>
-              <div className="form-check">
-                <input id="showall" type="checkbox" className="form-check-input" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-                <label htmlFor="showall" className="form-check-label small">
-                  Show learners from other classes too
-                </label>
+            <h3 className="h6 fw-bold">1. Which class(es) will sit this mock?</h3>
+            <p className="small text-muted">JHS 3 is ticked for you. Tick any other class that should take part, or untick one.</p>
+            {classOptions.length === 0 ? (
+              <div className="alert alert-warning">No learners with a class were found.</div>
+            ) : (
+              <div className="d-flex flex-wrap gap-3 mb-3">
+                {classOptions.map((o) => (
+                  <div className="form-check" key={o.id}>
+                    <input
+                      id={`cls-${o.id}`}
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={selClasses.has(o.id)}
+                      onChange={(e) => {
+                        const next = new Set(selClasses);
+                        if (e.target.checked) next.add(o.id);
+                        else next.delete(o.id);
+                        setSelClasses(next);
+                      }}
+                    />
+                    <label htmlFor={`cls-${o.id}`} className="form-check-label">
+                      {o.name} <span className="text-muted small">({o.count})</span>
+                    </label>
+                  </div>
+                ))}
               </div>
-            </div>
-            {eligible.length === 0 ? (
-              <div className="alert alert-warning">No JHS 3 learners found. Tick “Show learners from other classes” if your class is named differently.</div>
+            )}
+
+            <h3 className="h6 fw-bold">2. Exclude any learner who will not sit</h3>
+            <p className="small text-muted">Everyone in the chosen class(es) is a candidate. Tick Exclude only for those to leave out, and give the reason.</p>
+            {shownLearners.length === 0 ? (
+              <div className="alert alert-info">Tick at least one class above.</div>
             ) : (
               <div className="table-responsive" style={{ maxHeight: 420, overflow: "auto" }}>
                 <table className="table table-sm align-middle">
                   <thead>
                     <tr>
-                      <th style={{ width: 40 }} />
                       <th>Learner</th>
                       <th>Class</th>
                       <th>Exclude</th>
@@ -438,18 +473,15 @@ function MockSetupWizard({ onCreated, onNeedScheme }: { onCreated: (id: string) 
                     </tr>
                   </thead>
                   <tbody>
-                    {eligible.map((c) => {
-                      const st = chosen[c.studentId] ?? { included: false, excluded: false, reason: "" };
+                    {shownLearners.map((c) => {
+                      const st = chosen[c.studentId] ?? { included: true, excluded: false, reason: "" };
                       const patch = (p: Partial<typeof st>) => setChosen({ ...chosen, [c.studentId]: { ...st, ...p } });
                       return (
                         <tr key={c.studentId}>
-                          <td>
-                            <input type="checkbox" className="form-check-input" checked={st.included} onChange={(e) => patch({ included: e.target.checked })} />
-                          </td>
                           <td>{c.fullName}</td>
                           <td>{c.className}</td>
                           <td>
-                            <input type="checkbox" className="form-check-input" disabled={!st.included} checked={st.excluded} onChange={(e) => patch({ excluded: e.target.checked })} />
+                            <input type="checkbox" className="form-check-input" checked={st.excluded} onChange={(e) => patch({ excluded: e.target.checked })} />
                           </td>
                           <td>
                             <input
@@ -466,7 +498,9 @@ function MockSetupWizard({ onCreated, onNeedScheme }: { onCreated: (id: string) 
                 </table>
               </div>
             )}
-            <div className="small mt-2">{chosenCandidates.length} selected.</div>
+            <div className="small mt-2">
+              {shownLearners.filter((c) => !chosen[c.studentId]?.excluded).length} sitting, {shownLearners.filter((c) => chosen[c.studentId]?.excluded).length} excluded.
+            </div>
           </div>
         )}
 
