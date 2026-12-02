@@ -13,6 +13,8 @@ import { CloudStudentService } from "@services/cloud/StudentService";
 import { CloudScoreRecordService } from "@services/cloud/ScoreRecordService";
 import { CloudAssessmentSessionService } from "@services/cloud/AssessmentSessionService";
 import { downloadCsv } from "@/lib/csvExport";
+import { CloudSchoolService } from "@services/cloud/SchoolService";
+import { ScoreSheetDialog, type SavedMark } from "@components/scoresheet/ScoreSheetDialog";
 import type {
   TermRow,
   ClassRow,
@@ -130,6 +132,25 @@ export function CloudAssessmentWorkspace() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
   const { profile } = useCloudAuth();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [schoolName, setSchoolName] = useState("School");
+  useEffect(() => {
+    CloudSchoolService.getProfile()
+      .then((sc) => setSchoolName(((sc as unknown as { name?: string } | null)?.name ?? "School") || "School"))
+      .catch(() => {});
+  }, []);
+
+  function applySavedMarks(marks: SavedMark[]) {
+    setScores((prev) => {
+      const next = new Map(prev);
+      for (const m of marks) {
+        const key = `${m.studentId}:${m.subjectId}`;
+        const cur = next.get(key) ?? { sba: null, exam: null };
+        next.set(key, { sba: m.sba ?? cur.sba, exam: m.exam ?? cur.exam });
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -429,6 +450,24 @@ export function CloudAssessmentWorkspace() {
       <h1 className="h4 mb-1">Assessment entry</h1>
       <p className="text-muted mb-4">{term.term_name}</p>
 
+      {sheetOpen && session && selectedClass && isScoredLevel && (
+        <ScoreSheetDialog
+          sessionId={session.id}
+          sheet={{
+            school: schoolName,
+            className: selectedClass.name,
+            termName: term.term_name,
+            classId: selectedClass.id,
+            termId: term.id,
+            subjects: subjects.map((x) => ({ id: x.id, name: x.name })),
+            learners: students.map((x) => ({ id: x.id, code: x.student_id, name: fullNameOf(x) })),
+            existing: scores,
+          }}
+          onClose={() => setSheetOpen(false)}
+          onSaved={applySavedMarks}
+        />
+      )}
+
       <div className="actrs-card p-3 mb-4">
         <div className="row g-3 align-items-end">
           <div className="col-md-5">
@@ -546,6 +585,15 @@ export function CloudAssessmentWorkspace() {
                 <span className={`badge ${STATUS_BADGE[session.status]}`}>{STATUS_LABEL[session.status]}</span>
               </div>
               <div className="d-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-success btn-sm"
+                  disabled={students.length === 0 || subjects.length === 0 || !editable}
+                  onClick={() => setSheetOpen(true)}
+                >
+                  <i className="bi bi-file-earmark-excel me-1" />
+                  Excel score sheet
+                </button>
                 <button
                   type="button"
                   className="btn btn-outline-secondary btn-sm"
