@@ -150,7 +150,8 @@ export function CloudSidebar() {
     if (item.mockDistrictOnly) return isDistrictAdmin;
     if (item.districtOnly) return isDistrictAdmin;
     if (item.platformOnly) return isPlatformAdmin;
-    if (item.whatsappOnly) return !!profile && ["school_admin", "teacher"].includes(profile.role);
+    // Locked for everyone except the Super Admin until WhatsApp is fully set up.
+    if (item.whatsappOnly) return profile?.role === "platform_admin";
     if (item.reportFeesOnly) return !!profile && ["school_admin", "bursar"].includes(profile.role);
     if (item.subscriptionOnly) return isSubscriptionSubmitter;
     if (item.reportSampleOnly) return isReportSampleRole;

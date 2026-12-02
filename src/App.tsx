@@ -268,7 +268,14 @@ export default function App() {
             }
           />
           <Route path="/payment-return" element={<CloudPaymentReturn />} />
-          <Route path="/whatsapp" element={<CloudWhatsApp />} />
+          <Route
+            path="/whatsapp"
+            element={
+              <RequireAdmin roles="platform">
+                <CloudWhatsApp />
+              </RequireAdmin>
+            }
+          />
           <Route
             path="/messaging-admin"
             element={
