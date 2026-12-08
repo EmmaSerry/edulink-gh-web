@@ -89,6 +89,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/whatsapp", label: "WhatsApp to parents", icon: "bi-whatsapp", whatsappOnly: true },
   { path: "/subscription", label: "Subscription", icon: "bi-credit-card", subscriptionOnly: true },
   { path: "/billing", label: "Super Admin", icon: "bi-shield-lock", platformOnly: true },
+  { path: "/inactive-schools", label: "Inactive schools", icon: "bi-building-x", platformOnly: true },
   { path: "/census-fees", label: "Census dashboard", icon: "bi-clipboard-data", platformOnly: true },
   { path: "/sports-fees", label: "Sports fee accounts", icon: "bi-trophy", platformOnly: true },
   { path: "/report-payments", label: "Report payments", icon: "bi-cash-stack", platformOnly: true },
