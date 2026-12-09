@@ -50,6 +50,7 @@ import { PublicGuide } from "@pages/public/PublicGuide";
 import { CloudCredentials } from "@pages/cloud/CloudCredentials";
 import { CloudDuplicates } from "@pages/cloud/CloudDuplicates";
 import { CloudInactiveSchools } from "@pages/cloud/CloudInactiveSchools";
+import { CloudExportData } from "@pages/cloud/CloudExportData";
 import { CensusSubmitPage } from "@pages/public/CensusSubmitPage";
 import { RequireAuth } from "@components/RequireAuth";
 import { RequireApprovedSchool } from "@components/RequireApprovedSchool";
@@ -330,6 +331,14 @@ export default function App() {
             element={
               <RequireAdmin roles="platform">
                 <CloudIndependentSchools />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/export-data"
+            element={
+              <RequireAdmin roles="platform">
+                <CloudExportData />
               </RequireAdmin>
             }
           />
