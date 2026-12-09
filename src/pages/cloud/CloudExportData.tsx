@@ -29,23 +29,32 @@ export function CloudExportData() {
     try {
       setStatus("Reading the list of tables…");
       const list = (await rest.rpc<TableInfo[]>("export_table_list", {})) ?? [];
-      const todo = list.filter((t) => Number(t.row_count) > 0);
-      const rowsTotal = todo.reduce((a, t) => a + Number(t.row_count), 0);
+      const todo = list;
+      const rowsTotal = Math.max(1, todo.reduce((a, t) => a + Number(t.row_count), 0));
       setTotal(rowsTotal);
       const files: ZipFile[] = [];
       const summary: string[] = ["table,rows_exported"];
       let got = 0;
+      let exported = 0;
       for (const t of todo) {
         const all: Record<string, unknown>[] = [];
-        for (let off = 0; off < Number(t.row_count); off += PAGE) {
-          setStatus(`${t.table_name}: ${Math.min(off + PAGE, Number(t.row_count))} of ${t.row_count}`);
-          const page = (await rest.rpc<Record<string, unknown>[]>("export_table_page", { p_table: t.table_name, p_offset: off, p_limit: PAGE })) ?? [];
+        let after: string | null = null;
+        let offset = 0;
+        for (;;) {
+          setStatus(`${t.table_name}: ${all.length} rows so far`);
+          const page: Record<string, unknown>[] =
+            (await rest.rpc<Record<string, unknown>[]>("export_table_page", { p_table: t.table_name, p_after: after, p_offset: offset, p_limit: PAGE })) ?? [];
           all.push(...page);
           got += page.length;
-          setDone(got);
+          setDone(Math.min(got, rowsTotal));
           if (page.length < PAGE) break;
+          const last: unknown = page[page.length - 1]["id"];
+          after = last === undefined || last === null ? null : String(last);
+          offset += PAGE;
         }
-        const cols = all.length ? Object.keys(all[0]) : [];
+        if (all.length === 0) continue;
+        exported++;
+        const cols = Object.keys(all[0]);
         files.push({ name: `${t.table_name}.csv`, data: toCsv(cols, all) });
         summary.push(`${t.table_name},${all.length}`);
       }
@@ -67,7 +76,7 @@ export function CloudExportData() {
       a.download = `EduLinkGH-data-copy-${day}.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setFinished(`${todo.length} tables and ${got.toLocaleString()} rows saved in ${a.download}.`);
+      setFinished(`${exported} tables and ${got.toLocaleString()} rows saved in ${a.download}.`);
       setStatus("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The export stopped. Please try again.");
