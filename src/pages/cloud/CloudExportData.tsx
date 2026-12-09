@@ -34,24 +34,39 @@ export function CloudExportData() {
       setTotal(rowsTotal);
       const files: ZipFile[] = [];
       const summary: string[] = ["table,rows_exported"];
+      const skipped: string[] = [];
       let got = 0;
       let exported = 0;
       for (const t of todo) {
         const all: Record<string, unknown>[] = [];
         let after: string | null = null;
         let offset = 0;
+        let size = PAGE;
+        let failed = false;
         for (;;) {
           setStatus(`${t.table_name}: ${all.length} rows so far`);
-          const page: Record<string, unknown>[] =
-            (await rest.rpc<Record<string, unknown>[]>("export_table_page", { p_table: t.table_name, p_after: after, p_offset: offset, p_limit: PAGE })) ?? [];
+          let page: Record<string, unknown>[] | null = null;
+          for (;;) {
+            try {
+              page = (await rest.rpc<Record<string, unknown>[]>("export_table_page", { p_table: t.table_name, p_after: after, p_offset: offset, p_limit: size })) ?? [];
+              break;
+            } catch (err) {
+              if (size > 1) { size = Math.max(1, Math.floor(size / 5)); continue; }
+              failed = true;
+              skipped.push(t.table_name + " (" + (err instanceof Error ? err.message : "error") + ")");
+              break;
+            }
+          }
+          if (failed || page === null) break;
           all.push(...page);
           got += page.length;
           setDone(Math.min(got, rowsTotal));
-          if (page.length < PAGE) break;
+          if (page.length < size) break;
           const last: unknown = page[page.length - 1]["id"];
           after = last === undefined || last === null ? null : String(last);
-          offset += PAGE;
+          offset += size;
         }
+        if (failed) { summary.push(`${t.table_name},SKIPPED after ${all.length} rows`); }
         if (all.length === 0) continue;
         exported++;
         const cols = Object.keys(all[0]);
@@ -76,7 +91,7 @@ export function CloudExportData() {
       a.download = `EduLinkGH-data-copy-${day}.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setFinished(`${exported} tables and ${got.toLocaleString()} rows saved in ${a.download}.`);
+      setFinished(`${exported} tables and ${got.toLocaleString()} rows saved in ${a.download}.${skipped.length ? " Some tables could not be fully copied: " + skipped.join("; ") : ""}`);
       setStatus("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The export stopped. Please try again.");
