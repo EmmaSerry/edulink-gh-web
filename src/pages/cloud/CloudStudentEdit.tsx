@@ -7,6 +7,7 @@ import { CloudEnrollmentService } from "@services/cloud/EnrollmentService";
 import { CloudClassService } from "@services/cloud/ClassService";
 import { CloudLevelService } from "@services/cloud/LevelService";
 import { CloudPromotionService } from "@services/cloud/PromotionService";
+import { rest } from "@/lib/supabaseClient";
 import { PhotoPickerField } from "@components/PhotoPickerField";
 import { DeleteLearnerCard } from "@components/DeleteLearnerCard";
 import type {
@@ -162,26 +163,19 @@ export function CloudStudentEdit() {
   );
 
   async function handleMoveClass() {
-    if (!id || !enrollment || !moveClassId) return;
+    if (!id || !moveClassId) return;
     setMoving(true);
     setMoveError(null);
     setMoveSaved(false);
     try {
-      const [result] = await CloudPromotionService.bulkPromote({
-        fromClassId: enrollment.class_id,
-        studentIds: [id],
-        outcome: "TRANSFERRED",
-        toClassId: moveClassId,
-        toAcademicYearId: enrollment.academic_year_id,
-        toTermId: enrollment.term_id,
-      });
-      if (!result.ok) throw new Error(result.message ?? "Could not move this pupil.");
+      await rest.rpc<unknown>("move_learner_class", { p_student_id: id, p_class_id: moveClassId });
       const [newEnrollment, newHistory] = await Promise.all([
         CloudEnrollmentService.getCurrentEnrollment(id),
         CloudPromotionService.getHistoryForStudent(id),
       ]);
       setEnrollment(newEnrollment);
       setHistory(newHistory);
+      if (newEnrollment) setMoveLevelId(newEnrollment.level_id);
       setMoveClassId("");
       setMoveSaved(true);
     } catch (err) {
@@ -368,11 +362,17 @@ export function CloudStudentEdit() {
 
         <div className="actrs-card p-4 mb-3">
           <h2 className="h6 fw-bold mb-3">Class placement</h2>
-          {enrollment ? (
+          {(
             <>
               <p className="mb-3">
-                Currently in <strong>{classById.get(enrollment.class_id)?.name ?? "an unknown class"}</strong> (
-                {levelById.get(enrollment.level_id)?.name ?? "unknown level"}).
+                {enrollment ? (
+                  <>
+                    Currently in <strong>{classById.get(enrollment.class_id)?.name ?? "an unknown class"}</strong> (
+                    {levelById.get(enrollment.level_id)?.name ?? "unknown level"}).
+                  </>
+                ) : (
+                  <>This pupil has no current class. Choose a level and class below to place them.</>
+                )}
               </p>
               {moveError && <div className="alert alert-danger py-2">{moveError}</div>}
               {moveSaved && (
@@ -407,9 +407,9 @@ export function CloudStudentEdit() {
                   >
                     <option value="">Select…</option>
                     {classesForMoveLevel.map((c) => (
-                      <option key={c.id} value={c.id} disabled={c.id === enrollment.class_id}>
+                      <option key={c.id} value={c.id} disabled={c.id === enrollment?.class_id}>
                         {c.name}
-                        {c.id === enrollment.class_id ? " (current)" : ""}
+                        {c.id === enrollment?.class_id ? " (current)" : ""}
                       </option>
                     ))}
                   </select>
@@ -430,10 +430,6 @@ export function CloudStudentEdit() {
                 academic year, use Settings → Classes → Promote instead.
               </p>
             </>
-          ) : (
-            <p className="text-muted small mb-0">
-              This pupil has no current class placement (they may already be inactive).
-            </p>
           )}
           {history.length > 0 && (
             <div className="mt-3 pt-3 border-top">
