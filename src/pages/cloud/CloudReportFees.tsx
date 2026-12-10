@@ -150,7 +150,8 @@ export function CloudReportFees() {
       <h1 className="h4 mb-1">Report fees</h1>
       <p className="text-muted">
         {term.term_name}. Reports can be generated for every learner. To print, download or text a report to parents, it
-        must be paid for. Each class gets <strong>one free full report</strong> per term.
+        must be paid for. You pay only for the reports that have actually been generated, and every generated report counts,
+        including the one shown as a preview.
       </p>
 
       {error && <div className="alert alert-danger">{error}</div>}

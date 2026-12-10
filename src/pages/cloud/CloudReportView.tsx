@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudTermService } from "@services/cloud/TermService";
@@ -23,8 +23,8 @@ function fullNameOf(s: StudentRow): string {
 /**
  * Reports for one learner. Pick the CLASS first, then the learner from that
  * class (so a school with hundreds of learners never has to scroll one long
- * list). The first report opened in a class is free (one free report per class
- * each term) - it is unlocked automatically; later ones show a locked preview
+ * list). Every generated report is counted for payment
+ * (nothing is free): a generated report shows as a locked, watermarked preview
  * until the report fee is paid.
  *
  * Renders through the exact same ReportPrintSurface/ReportPage/template
@@ -54,9 +54,6 @@ export function CloudReportView() {
 
   const [pageElements, setPageElements] = useState<HTMLElement[]>([]);
   const [lock, setLock] = useState<LockState | null>(null);
-  const [claiming, setClaiming] = useState(false);
-  const [autoFreeNote, setAutoFreeNote] = useState<string | null>(null);
-  const autoTriedRef = useRef(new Set<string>());
 
   useEffect(() => {
     let cancelled = false;
@@ -121,13 +118,11 @@ export function CloudReportView() {
       setValidation(null);
       setReport(null);
       setStale(false);
-      setAutoFreeNote(null);
       return;
     }
     let cancelled = false;
     setLoadingStudent(true);
     setStudentError(null);
-    setAutoFreeNote(null);
     setPageElements([]);
     Promise.all([
       validateReportPrerequisites(studentId, term.id),
@@ -151,39 +146,9 @@ export function CloudReportView() {
     [report]
   );
 
-  // A report is locked until paid for (or it is the class's one free report).
+  // A generated report is locked until it is paid for.
   const locked = !!report && !!lock && lock.isLocked(report.student_id);
-  const classFreeUsed = !!report && !!lock && lock.freeClasses.has(report.class_id);
 
-  // The first report opened in a class is free - unlock it automatically.
-  useEffect(() => {
-    if (!report || !lock || !term || !locked || classFreeUsed) return;
-    if (autoTriedRef.current.has(report.student_id)) return;
-    autoTriedRef.current.add(report.student_id);
-    void (async () => {
-      try {
-        await ReportBillingService.claimFree(report.student_id, term.id);
-        await reloadLock();
-        setAutoFreeNote("This is the class's free report for this term - opened free of charge.");
-      } catch {
-        /* stays locked; the manual button below still works */
-      }
-    })();
-  }, [report, lock, term, locked, classFreeUsed, reloadLock]);
-
-  async function handleUseFree() {
-    if (!term || !studentId) return;
-    setClaiming(true);
-    setStudentError(null);
-    try {
-      await ReportBillingService.claimFree(studentId, term.id);
-      await reloadLock();
-    } catch (err) {
-      setStudentError(err instanceof Error ? err.message : "Could not use the free report.");
-    } finally {
-      setClaiming(false);
-    }
-  }
 
   const handlePagesReady = useCallback((elements: HTMLElement[]) => {
     setPageElements(elements);
@@ -333,22 +298,12 @@ export function CloudReportView() {
 
         {report && locked && (
           <div className="alert alert-warning">
-            <strong>Locked - blurred preview.</strong> This report stays blurred, and printing, downloading and sending it by SMS
-            are locked until the report fee is paid ({lock ? `GHS ${lock.price.toFixed(2)} per learner` : ""}).
-            {!classFreeUsed ? (
-              <>
-                {" "}Each class gets <strong>one free full report</strong> per term.{" "}
-                <button className="btn btn-sm btn-outline-dark ms-1" disabled={claiming} onClick={handleUseFree}>
-                  {claiming ? "Unlocking…" : "Use this class's free report on this learner"}
-                </button>
-              </>
-            ) : (
-              <> This class has already used its free report this term.</>
-            )}
+            <strong>Locked - unpaid preview.</strong> This report is counted for payment
+            {lock ? ` (GHS ${lock.price.toFixed(2)} per learner)` : ""}. It stays watermarked, and printing, downloading and
+            sending it by SMS are locked until the report fee is paid.
           </div>
         )}
-        {autoFreeNote && !locked && <div className="alert alert-success py-2 small">{autoFreeNote}</div>}
-        {report && !locked && lock?.enforced && !autoFreeNote && (
+        {report && !locked && lock?.enforced && (
           <div className="alert alert-success py-2 small">This report is unlocked.</div>
         )}
       </div>

@@ -6,9 +6,10 @@ import { CloudTermService } from "@services/cloud/TermService";
 import { CloudClassService } from "@services/cloud/ClassService";
 import { CloudTemplateSettingsService } from "@services/cloud/TemplateSettingsService";
 import { CloudReportGenerationService } from "@services/cloud/ReportGenerationService";
-import { BatchReportService, type BatchItem, type BatchFailure } from "@services/cloud/BatchReportService";
+import { BatchReportService, type BatchItem, type BatchFailure, type ClassPlan, type EntryStatus } from "@services/cloud/BatchReportService";
 import { ReportBillingService, type LockState } from "@services/cloud/ReportBillingService";
 import { generatePdfFromPages, sanitizeFileNamePart, downloadBlob } from "@services/cloud/PdfService";
+import { ReportLockShield } from "@components/ReportLockShield";
 import { ReportPrintSurface } from "@reporting/ReportPrintSurface";
 import type { TemplateSettings } from "@models/TemplateSettings";
 import type { TermRow, ClassRow } from "@/types/database";
@@ -27,7 +28,26 @@ interface Job {
  * class's one free report has not been used. Everyone else appears below as a
  * PDF card: unlocked cards can be viewed or downloaded, locked cards show
  * "Pay to unlock". A PDF is only built at the moment someone asks for it.
+ *
+ * Two ways to generate: the whole class, or "Choose learners" (tick or untick
+ * each learner, with the entry status shown). Every report that is generated
+ * - including the one shown on screen as the preview - is counted for payment.
+ * Nothing is free; learners who are skipped or not selected are not counted.
  */
+
+const STATUS_LABEL: Record<EntryStatus, string> = {
+  DRAFT: "Draft",
+  COMPLETED: "Completed",
+  VERIFIED: "Verified",
+  FINALIZED: "Finalized",
+};
+const STATUS_BADGE: Record<EntryStatus, string> = {
+  DRAFT: "text-bg-secondary",
+  COMPLETED: "text-bg-info",
+  VERIFIED: "text-bg-primary",
+  FINALIZED: "text-bg-success",
+};
+
 export function CloudBatchReportGeneration() {
   const { profile } = useCloudAuth();
 
@@ -45,7 +65,11 @@ export function CloudBatchReportGeneration() {
   const [failed, setFailed] = useState<BatchFailure[]>([]);
   const [hasRun, setHasRun] = useState(false);
   const [lock, setLock] = useState<LockState | null>(null);
-  const [autoFreeNote, setAutoFreeNote] = useState<string | null>(null);
+  const [mode, setMode] = useState<"class" | "choose">("class");
+  const [plan, setPlan] = useState<ClassPlan | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewId, setViewId] = useState<string | null>(null);
 
   const [job, setJob] = useState<Job | null>(null);
@@ -79,50 +103,64 @@ export function CloudBatchReportGeneration() {
     setFailed([]);
     setHasRun(false);
     setGenerateError(null);
-    setAutoFreeNote(null);
     setViewId(null);
     setJob(null);
     setJobError(null);
+    setPlan(null);
+    setPlanError(null);
+    setSelected(new Set());
   }, [classId]);
+
+  // "Choose learners": load the class list with each learner's status.
+  const loadPlan = useCallback(async () => {
+    if (!classId || !term) return;
+    setPlanLoading(true);
+    setPlanError(null);
+    try {
+      const p = await BatchReportService.loadPlan(classId, term.id);
+      setPlan(p);
+      setSelected(new Set(p.rows.filter((r) => r.issues.length === 0 && p.classIssues.length === 0).map((r) => r.studentId)));
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : "Could not load this class.");
+    } finally {
+      setPlanLoading(false);
+    }
+  }, [classId, term]);
+
+  useEffect(() => {
+    if (mode === "choose" && classId && !plan && !planLoading) void loadPlan();
+  }, [mode, classId, plan, planLoading, loadPlan]);
+
+  // Price per report, so the cost can be shown before and after generating.
+  useEffect(() => {
+    if (!term) return;
+    ReportBillingService.getLockState(term.id).then(setLock).catch(() => undefined);
+  }, [term]);
 
   const selectedClass = useMemo(() => classes.find((c) => c.id === classId) ?? null, [classes, classId]);
 
   const isLocked = useCallback((id: string) => (lock ? lock.isLocked(id) : false), [lock]);
   const unlockedItems = useMemo(() => items.filter((i) => !isLocked(i.studentId)), [items, isLocked]);
   const lockedItems = useMemo(() => items.filter((i) => isLocked(i.studentId)), [items, isLocked]);
+  // The report shown on screen: the one picked, else the first generated one
+  // (the preview). Locked previews are shown behind the unpaid watermark.
   const viewItem = useMemo(
-    () => items.find((i) => i.studentId === viewId && !isLocked(i.studentId)) ?? unlockedItems[0] ?? null,
-    [items, viewId, unlockedItems, isLocked]
+    () => items.find((i) => i.studentId === viewId && !isLocked(i.studentId)) ?? items[0] ?? null,
+    [items, viewId, isLocked]
   );
+  const viewLocked = !!viewItem && isLocked(viewItem.studentId);
+  const payableCount = lockedItems.length;
 
-  async function handleGenerateAll() {
+  async function handleGenerate() {
     if (!classId || !term) return;
+    const only = mode === "choose" ? [...selected] : undefined;
+    if (only && only.length === 0) return;
     setGenerating(true);
     setGenerateError(null);
-    setAutoFreeNote(null);
     setProgress({ done: 0, total: 0 });
     try {
-      const out = await BatchReportService.generateClass(classId, term.id, (done, total) => setProgress({ done, total }));
-      let lockState: LockState | null = await ReportBillingService.getLockState(term.id).catch(() => null);
-
-      // The first candidate's report is free: open it automatically if this
-      // class has not used its free report yet and nobody is unlocked.
-      if (
-        lockState &&
-        lockState.enforced &&
-        out.items.length > 0 &&
-        !lockState.freeClasses.has(classId) &&
-        !out.items.some((i) => !lockState!.isLocked(i.studentId))
-      ) {
-        try {
-          await ReportBillingService.claimFree(out.items[0].studentId, term.id);
-          lockState = await ReportBillingService.getLockState(term.id).catch(() => lockState);
-          setAutoFreeNote(`${out.items[0].name}'s report is opened free of charge (one free report per class each term).`);
-        } catch {
-          /* leave everything locked - the user can still pay */
-        }
-      }
-
+      const out = await BatchReportService.generateClass(classId, term.id, (done, total) => setProgress({ done, total }), only);
+      const lockState: LockState | null = await ReportBillingService.getLockState(term.id).catch(() => null);
       setItems(out.items);
       setFailed(out.failed);
       setLock(lockState);
@@ -133,6 +171,15 @@ export function CloudBatchReportGeneration() {
     } finally {
       setGenerating(false);
     }
+  }
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   // ---- on-demand PDF building (one learner, or a zip of the unlocked ones) ----
@@ -230,18 +277,123 @@ export function CloudBatchReportGeneration() {
 
       {classId && (
         <div className="actrs-card p-3 mb-4">
-          <button className="btn btn-primary" disabled={generating || building} onClick={handleGenerateAll}>
+          <div className="d-flex flex-wrap gap-3 mb-3">
+            <label className="d-flex align-items-center gap-2" style={{ cursor: "pointer" }}>
+              <input type="radio" name="gen-mode" checked={mode === "class"} onChange={() => setMode("class")} />
+              <span>Whole class</span>
+            </label>
+            <label className="d-flex align-items-center gap-2" style={{ cursor: "pointer" }}>
+              <input type="radio" name="gen-mode" checked={mode === "choose"} onChange={() => setMode("choose")} />
+              <span>Choose learners (include or exclude)</span>
+            </label>
+          </div>
+
+          {mode === "choose" && (
+            <div className="mb-3">
+              {planLoading && <p className="text-muted small mb-0">Loading learners...</p>}
+              {planError && <div className="alert alert-danger py-2 small">{planError}</div>}
+              {plan && (
+                <>
+                  {plan.classIssues.length > 0 && (
+                    <div className="alert alert-warning py-2 small">
+                      {plan.classIssues.map((m) => (
+                        <div key={m}>{m}</div>
+                      ))}
+                      <div>Nobody in this class can be generated until this is sorted out.</div>
+                    </div>
+                  )}
+                  <div className="d-flex flex-wrap gap-2 mb-2">
+                    <button className="btn btn-sm btn-outline-primary" onClick={() => setSelected(new Set(plan.rows.map((r) => r.studentId)))}>
+                      Select all
+                    </button>
+                    <button
+                      className="btn btn-sm btn-outline-primary"
+                      onClick={() => setSelected(new Set(plan.rows.filter((r) => r.issues.length === 0).map((r) => r.studentId)))}
+                    >
+                      Select only ready
+                    </button>
+                    <button className="btn btn-sm btn-outline-secondary" onClick={() => setSelected(new Set())}>
+                      Clear
+                    </button>
+                    <button className="btn btn-sm btn-link" onClick={() => void loadPlan()} disabled={planLoading}>
+                      Refresh
+                    </button>
+                  </div>
+                  <div className="table-responsive" style={{ maxHeight: 380, overflowY: "auto" }}>
+                    <table className="table table-sm align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th style={{ width: 36 }} />
+                          <th>Learner</th>
+                          <th>Entry status</th>
+                          <th>Ready?</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plan.rows.map((r) => (
+                          <tr key={r.studentId}>
+                            <td>
+                              <input type="checkbox" checked={selected.has(r.studentId)} onChange={() => toggleOne(r.studentId)} />
+                            </td>
+                            <td>
+                              {r.name} <span className="text-muted small">{r.code}</span>
+                            </td>
+                            <td>
+                              <span className={`badge ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
+                            </td>
+                            <td className="small">
+                              {r.issues.length === 0 ? (
+                                <span className="text-success">Ready</span>
+                              ) : (
+                                <span className="text-muted">{r.issues[0]}</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                        {plan.rows.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="text-muted">
+                              No learners in this class.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="small mt-2 mb-0">
+                    <strong>{selected.size}</strong> of {plan.rows.length} selected
+                    {lock?.enforced ? (
+                      <>
+                        {" "}
+                        - up to <strong>GHS {(selected.size * lock.price).toFixed(2)}</strong> ({selected.size} x GHS {lock.price.toFixed(2)})
+                      </>
+                    ) : null}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          <button
+            className="btn btn-primary"
+            disabled={generating || building || (mode === "choose" && selected.size === 0)}
+            onClick={handleGenerate}
+          >
             {generating
               ? progress && progress.total > 0
-                ? `Generating ${progress.done} of ${progress.total}…`
-                : "Generating…"
-              : hasRun
-                ? "Generate again"
-                : "Generate reports for this class"}
+                ? `Generating ${progress.done} of ${progress.total}...`
+                : "Generating..."
+              : mode === "choose"
+                ? `Generate ${selected.size} selected report${selected.size === 1 ? "" : "s"}`
+                : hasRun
+                  ? "Generate again"
+                  : "Generate reports for this class"}
           </button>
           <p className="text-muted small mt-2 mb-0">
-            Checks and saves every enrolled learner's report. Anyone missing remarks, attendance or a finalized
-            assessment is listed below with the reason.
+            Anyone missing remarks, attendance or a finalized assessment is listed below with the reason and is not counted.
+            {lock?.enforced
+              ? ` You pay GHS ${lock.price.toFixed(2)} for each report that is actually generated, including the one shown as the preview.`
+              : ""}
           </p>
         </div>
       )}
@@ -265,7 +417,19 @@ export function CloudBatchReportGeneration() {
         </div>
       )}
 
-      {autoFreeNote && <div className="alert alert-success py-2 small">{autoFreeNote}</div>}
+      {hasRun && lock?.enforced && payableCount > 0 && (
+        <div className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div>
+            <strong>{payableCount}</strong> generated report{payableCount === 1 ? "" : "s"} to pay for:{" "}
+            <strong>GHS {(payableCount * lock.price).toFixed(2)}</strong> ({payableCount} x GHS {lock.price.toFixed(2)}). The
+            report shown below is included.
+          </div>
+          <Link to="/report-fees" className="btn btn-warning btn-sm">
+            <i className="bi bi-unlock me-1" />
+            Pay now
+          </Link>
+        </div>
+      )}
       {jobError && <div className="alert alert-warning py-2 small">{jobError}</div>}
       {building && job && (
         <div className="alert alert-info py-2 small">
@@ -282,11 +446,11 @@ export function CloudBatchReportGeneration() {
                 <div>
                   <div className="fw-semibold">{viewItem.name}</div>
                   <div className="small text-muted">
-                    {lock?.enforced ? "Unlocked report" : "Report"} - shown below
+                    {viewLocked ? "Preview - counted for payment, locked until paid" : lock?.enforced ? "Unlocked report" : "Report"} - shown below
                   </div>
                 </div>
                 <div className="d-flex gap-2">
-                  <button className="btn btn-outline-secondary btn-sm" disabled={building} onClick={() => startJob([viewItem], "single")}>
+                  <button className="btn btn-outline-secondary btn-sm" disabled={building || viewLocked} onClick={() => startJob([viewItem], "single")}>
                     <i className="bi bi-download me-1" />
                     Download PDF
                   </button>
@@ -300,21 +464,27 @@ export function CloudBatchReportGeneration() {
               </div>
               {templateSettings && (
                 <div className="d-flex justify-content-center" style={{ overflowX: "auto" }}>
-                  <ReportPrintSurface
-                    key={`view-${viewItem.studentId}`}
-                    snapshots={[viewItem.snapshot]}
-                    settings={templateSettings}
-                    onReady={() => undefined}
-                  />
+                  {viewLocked ? (
+                    <ReportLockShield>
+                      <ReportPrintSurface
+                        key={`view-${viewItem.studentId}`}
+                        snapshots={[viewItem.snapshot]}
+                        settings={templateSettings}
+                        onReady={() => undefined}
+                      />
+                    </ReportLockShield>
+                  ) : (
+                    <ReportPrintSurface
+                      key={`view-${viewItem.studentId}`}
+                      snapshots={[viewItem.snapshot]}
+                      settings={templateSettings}
+                      onReady={() => undefined}
+                    />
+                  )}
                 </div>
               )}
             </div>
-          ) : (
-            <div className="alert alert-warning">
-              No report is unlocked for this class yet. Pay to unlock below
-              {lock?.enforced ? ` (GHS ${lock.price.toFixed(2)} per learner)` : ""}.
-            </div>
-          )}
+          ) : null}
 
           <div className="actrs-card p-3 mb-4">
             <h2 className="h6 fw-bold mb-3">All reports ({items.length})</h2>
@@ -357,7 +527,7 @@ export function CloudBatchReportGeneration() {
             {lockedItems.length > 0 && lock?.enforced && (
               <p className="text-muted small mt-3 mb-0">
                 {lockedItems.length} report(s) are locked: they can't be viewed or downloaded until the report fee
-                (GHS {lock.price.toFixed(2)} per learner) is paid. Each class gets one free report per term.
+                (GHS {lock.price.toFixed(2)} per learner) is paid. Every generated report is counted, including the preview.
               </p>
             )}
           </div>
