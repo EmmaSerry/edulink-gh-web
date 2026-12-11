@@ -120,6 +120,11 @@ class PlatformPaymentsServiceImpl {
     );
   }
 
+  /** Re-checks this school's unfinished Paystack payments and unlocks anything Paystack confirms. */
+  reconcile() {
+    return edgeFunctions.invoke<{ checked: number; fulfilled: number }>("platform-reconcile", {});
+  }
+
   // ---- Super Admin ----
   async adminSettings(): Promise<AdminSettings> {
     const rows = await rest.rpc<AdminSettings[]>("get_payment_settings", {});

@@ -145,6 +145,8 @@ export function CloudSubscriptionStatus() {
       email: session.user.email,
       amount: Math.round(school.subscription_price_per_term * 100),
       currency: "GHS",
+      // Mobile Money only - no cards (spread so it never trips the library's type definitions)
+      ...({ channels: ["mobile_money"] } as Record<string, unknown>),
       metadata: { schoolId: school.id, termId, schoolName: school.name },
       onSuccess: (transaction) => {
         setPayingOnline(true);

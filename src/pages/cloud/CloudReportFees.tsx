@@ -10,6 +10,11 @@ import {
 } from "@services/cloud/ReportBillingService";
 import type { TermRow } from "@/types/database";
 
+/** A report-fee Paystack payment started in the last 3 days and not yet confirmed. */
+function isRecentOpen(p: { kind: string; status: string; created_at: string }): boolean {
+  return p.kind === "report_fees" && p.status === "pending" && Date.now() - new Date(p.created_at).getTime() < 3 * 24 * 3600 * 1000;
+}
+
 function money(n: number): string {
   return `GHS ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -41,6 +46,8 @@ export function CloudReportFees() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [waiting, setWaiting] = useState(0);
 
   async function load(t: TermRow) {
     const [r, pricing, h] = await Promise.all([
@@ -53,14 +60,43 @@ export function CloudReportFees() {
     setHistory(h);
   }
 
+  // Online (Paystack) payments unlock automatically. If one was started but never
+  // came back (browser closed, bad signal), ask the server to re-check it with Paystack.
+  async function checkOnlinePayments(t: TermRow, quiet = false) {
+    setChecking(true);
+    try {
+      const mine = await PlatformPaymentsService.purchases().catch(() => []);
+      const open = mine.filter((p) => isRecentOpen(p)).length;
+      setWaiting(open);
+      if (open === 0) {
+        if (!quiet) setSuccess("No unfinished online payments to check.");
+        return;
+      }
+      const r = await PlatformPaymentsService.reconcile();
+      await load(t);
+      const left = (await PlatformPaymentsService.purchases().catch(() => [])).filter(
+        isRecentOpen
+      ).length;
+      setWaiting(left);
+      if (r.fulfilled > 0) setSuccess(`${r.fulfilled} online payment(s) confirmed - those reports are now unlocked.`);
+      else if (!quiet) setSuccess("Nothing new confirmed yet. If you have just paid, wait a minute and check again.");
+    } catch (e) {
+      if (!quiet) setError(e instanceof Error ? e.message : "Could not check online payments.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     CloudTermService.getActive(profile?.school_id)
       .then(async (t) => {
         if (cancelled) return;
         setTerm(t);
-        if (t) await load(t);
-        else setRows([]);
+        if (t) {
+          await load(t);
+          void checkOnlinePayments(t, true);
+        } else setRows([]);
       })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "Could not load report fees."));
     return () => {
@@ -157,6 +193,18 @@ export function CloudReportFees() {
       {error && <div className="alert alert-danger">{error}</div>}
       {success && <div className="alert alert-success">{success}</div>}
 
+      {waiting > 0 && term && (
+        <div className="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <span>
+            {waiting} online payment{waiting === 1 ? "" : "s"} started but not confirmed yet. Confirmed payments unlock your reports
+            automatically - no approval is needed.
+          </span>
+          <button className="btn btn-sm btn-outline-primary" disabled={checking} onClick={() => void checkOnlinePayments(term)}>
+            {checking ? "Checking..." : "Check payment status"}
+          </button>
+        </div>
+      )}
+
       {price <= 0 ? (
         <div className="alert alert-success">Reports are free for your school right now - nothing to pay.</div>
       ) : (
@@ -243,9 +291,12 @@ export function CloudReportFees() {
                 {selected.size} x {money(price)} = <strong>{money(total)}</strong>
               </p>
               <button className="btn btn-success mb-3" disabled={busy} onClick={payOnline}>
-                Pay {money(total)} online (Paystack) - unlocks instantly
+                Pay {money(total)} online (Paystack) - unlocks automatically
               </button>
-              <div className="small text-muted mb-2">Already paid another way (MoMo, bank, cash)? Submit a claim instead:</div>
+              <div className="small text-muted mb-2">
+                Paid by Paystack above = unlocked automatically. Already paid another way (MoMo, bank, cash)? Submit a claim
+                instead - those need Super Admin approval:
+              </div>
               <div className="row g-2">
                 <div className="col-md-4">
                   <label className="form-label small mb-1">How did you pay?</label>
