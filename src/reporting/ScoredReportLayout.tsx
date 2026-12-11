@@ -29,6 +29,36 @@ function bandOf(total: number | null): "a" | "b" | "c" | "d" | "e" | "none" {
   return "e";
 }
 
+/** Bar colours per performance band (kept here, not in CSS, so no other stylesheet can wash them out). */
+const BAND_COLOUR: Record<string, string> = {
+  a: "#2f9e5b",
+  b: "#1f9aa8",
+  c: "#d9a21b",
+  d: "#e07a2b",
+  e: "#c8424f",
+  none: "#9aa4b2",
+};
+
+/**
+ * The little score bar next to each Total. It is ONE element painted with a hard-stop gradient
+ * (coloured part = the score, grey part = the rest), with fixed pixel size. It has no child
+ * elements and no percentage heights, so it draws the same on screen, in print and in the PDF.
+ */
+function scoreBarStyle(total: number, band: string): CSSProperties {
+  const pct = Number.isFinite(total) ? Math.max(0, Math.min(100, total)) : 0;
+  const colour = BAND_COLOUR[band] ?? BAND_COLOUR.none;
+  return {
+    display: "inline-block",
+    verticalAlign: "middle",
+    width: 46,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#e3e8ef",
+    backgroundImage: `linear-gradient(to right, ${colour} 0%, ${colour} ${pct}%, #e3e8ef ${pct}%, #e3e8ef 100%)`,
+    overflow: "hidden",
+  };
+}
+
 export function ScoredReportLayout({
   snapshot,
   settings,
@@ -143,9 +173,7 @@ export function ScoredReportLayout({
                 <td className="total-cell">
                   <span className="total-num">{subject.total ?? "-"}</span>
                   {subject.total !== null && subject.total !== undefined && (
-                    <span className="bar">
-                      <i className={`band-${band}`} style={{ width: `${Math.max(0, Math.min(100, subject.total))}%` }} />
-                    </span>
+                    <span className="bar" style={scoreBarStyle(Number(subject.total), band)} />
                   )}
                 </td>
                 <td>
