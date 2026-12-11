@@ -99,6 +99,8 @@ export interface ReportSnapshotScoredRemarks {
   classTeacherRemark?: string;
   headteacherRemark?: string;
   classTeacherName?: string;
+  /** Class teacher's scanned signature (PNG data URL), added by an admin under Settings > Classes. */
+  classTeacherSignatureDataUrl?: string;
   headTeacherName?: string;
   promotion?: string;
 }
@@ -130,6 +132,8 @@ export interface ReportSnapshotLearningArea {
 export interface ReportSnapshotKgRemarks {
   generalComment?: string;
   classTeacherName?: string;
+  /** Class teacher's scanned signature (PNG data URL), added by an admin under Settings > Classes. */
+  classTeacherSignatureDataUrl?: string;
   headTeacherName?: string;
   progression?: string;
   /** Kept for the offline app's own KG remarks screen/report template

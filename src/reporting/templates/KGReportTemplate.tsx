@@ -274,6 +274,7 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
         <SignatureBlock
           settings={settings}
           classTeacherName={kgRemarks?.classTeacherName}
+          classTeacherSignatureDataUrl={kgRemarks?.classTeacherSignatureDataUrl}
           headTeacherName={kgRemarks?.headTeacherName}
         />
         {school.reportFooter && <div className="actrs-report-footer">{school.reportFooter}</div>}

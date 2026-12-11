@@ -202,6 +202,7 @@ export function ScoredReportLayout({
       <SignatureBlock
         settings={settings}
         classTeacherName={scoredRemarks?.classTeacherName}
+        classTeacherSignatureDataUrl={scoredRemarks?.classTeacherSignatureDataUrl}
         headTeacherName={scoredRemarks?.headTeacherName}
       />
 

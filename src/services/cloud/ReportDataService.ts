@@ -214,6 +214,9 @@ export async function validateReportPrerequisites(
 export async function buildClassSnapshots(classId: string, termId: string): Promise<Map<string, ReportSnapshot>> {
   const [cls] = await rest.select<ClassRow>("classes", { filters: { id: `eq.${classId}` }, limit: 1 });
   if (!cls) throw new Error("Class not found");
+  // Class teacher's scanned signature (added by an admin under Settings > Classes), if any.
+  const classSignature =
+    (cls as ClassRow & { class_teacher_signature_data_url?: string | null }).class_teacher_signature_data_url ?? undefined;
   const [level] = await rest.select<LevelRow>("levels", { filters: { id: `eq.${cls.level_id}` }, limit: 1 });
   if (!level) throw new Error("Level not found for this class");
   const templateCode = await CloudReportTemplateService.resolveTemplateCodeForLevel(cls.level_id);
@@ -421,6 +424,7 @@ export async function buildClassSnapshots(classId: string, termId: string): Prom
         kgRemarks: {
           generalComment: reportRecord?.general_comment ?? undefined,
           classTeacherName: reportRecord?.class_teacher_name ?? cls.class_teacher_name ?? undefined,
+          classTeacherSignatureDataUrl: classSignature,
           headTeacherName: reportRecord?.head_teacher_name ?? school?.head_teacher_name ?? undefined,
           progression: reportRecord?.progression ?? undefined,
         },
@@ -557,6 +561,7 @@ export async function buildClassSnapshots(classId: string, termId: string): Prom
         classTeacherRemark: reportRecord?.class_teacher_remark ?? undefined,
         headteacherRemark: reportRecord?.headteacher_remark ?? undefined,
         classTeacherName: reportRecord?.class_teacher_name ?? undefined,
+        classTeacherSignatureDataUrl: classSignature,
         headTeacherName: reportRecord?.head_teacher_name ?? school?.head_teacher_name ?? undefined,
         promotion: reportRecord?.progression ?? undefined,
       },

@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudClassService } from "@services/cloud/ClassService";
 import { CloudLevelService } from "@services/cloud/LevelService";
 import { CloudStaffService } from "@services/cloud/StaffService";
-import type { ClassRow, LevelRow, UserProfileRow } from "@/types/database";
+import { rest } from "@/lib/supabaseClient";
+import { formatSignatureImage } from "@/lib/signatureImage";
+import type { ClassRow as BaseClassRow, LevelRow, UserProfileRow } from "@/types/database";
+
+type ClassRow = BaseClassRow & { class_teacher_signature_data_url?: string | null };
 
 const BLANK_FORM = { levelId: "", name: "", code: "", capacity: "" };
 
@@ -29,6 +33,11 @@ export function SettingsClasses() {
 
   const [assigningId, setAssigningId] = useState<string | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
+
+  const [sigBusyId, setSigBusyId] = useState<string | null>(null);
+  const [sigError, setSigError] = useState<string | null>(null);
+  const sigInput = useRef<HTMLInputElement>(null);
+  const sigClassId = useRef<string | null>(null);
 
   // Teachers first, then school administrators (labelled), each by name.
   const teachers = useMemo(
@@ -94,8 +103,35 @@ export function SettingsClasses() {
     }
   }
 
+  async function saveSignature(classId: string, dataUrl: string | null) {
+    setSigBusyId(classId);
+    setSigError(null);
+    try {
+      await rest.rpc<void>("set_class_teacher_signature", { p_class_id: classId, p_data_url: dataUrl });
+      setClasses((prev) => prev.map((c) => (c.id === classId ? { ...c, class_teacher_signature_data_url: dataUrl } : c)));
+    } catch (err) {
+      setSigError(err instanceof Error ? err.message : "Could not save the signature.");
+    } finally {
+      setSigBusyId(null);
+    }
+  }
+
+  async function handleSignatureFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    const classId = sigClassId.current;
+    if (!file || !classId) return;
+    setSigError(null);
+    try {
+      await saveSignature(classId, await formatSignatureImage(file));
+    } catch (err) {
+      setSigError(err instanceof Error ? err.message : "Could not read that image.");
+    }
+  }
+
   return (
     <div>
+      <input ref={sigInput} type="file" accept="image/*" className="d-none" onChange={handleSignatureFile} />
       <div className="d-flex align-items-center justify-content-between mb-3">
         <h2 className="h6 fw-bold mb-0">Classes</h2>
         <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setShowForm((s) => !s)}>
@@ -106,6 +142,7 @@ export function SettingsClasses() {
       {loadError && <div className="alert alert-danger py-2">{loadError}</div>}
       {createError && <div className="alert alert-danger py-2">{createError}</div>}
       {assignError && <div className="alert alert-danger py-2">{assignError}</div>}
+      {sigError && <div className="alert alert-danger py-2">{sigError}</div>}
       {teachers.length === 0 && !loading && (
         <div className="alert alert-warning py-2 small">
           No staff available to assign yet - add a teacher under Staff before you can assign a class teacher.
@@ -180,6 +217,7 @@ export function SettingsClasses() {
                 <th>Class</th>
                 <th>Level</th>
                 <th style={{ width: 280 }}>Class teacher</th>
+                <th style={{ width: 230 }}>Class teacher's signature</th>
                 <th style={{ width: 120 }}></th>
               </tr>
             </thead>
@@ -206,6 +244,49 @@ export function SettingsClasses() {
                         </option>
                       ))}
                     </select>
+                  </td>
+                  <td>
+                    <div className="d-flex align-items-center gap-2">
+                      <div
+                        className="border rounded d-flex align-items-center justify-content-center bg-white"
+                        style={{ width: 90, height: 40, overflow: "hidden" }}
+                      >
+                        {c.class_teacher_signature_data_url ? (
+                          <img
+                            src={c.class_teacher_signature_data_url}
+                            alt="Class teacher signature"
+                            style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                          />
+                        ) : (
+                          <span className="text-muted" style={{ fontSize: 11 }}>
+                            None
+                          </span>
+                        )}
+                      </div>
+                      <div className="d-flex flex-column">
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm py-0"
+                          disabled={sigBusyId === c.id}
+                          onClick={() => {
+                            sigClassId.current = c.id;
+                            sigInput.current?.click();
+                          }}
+                        >
+                          {sigBusyId === c.id ? "Saving…" : c.class_teacher_signature_data_url ? "Replace" : "Upload"}
+                        </button>
+                        {c.class_teacher_signature_data_url && (
+                          <button
+                            type="button"
+                            className="btn btn-link btn-sm text-danger p-0"
+                            disabled={sigBusyId === c.id}
+                            onClick={() => void saveSignature(c.id, null)}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </td>
                   <td>
                     <Link to={`/classes/${c.id}/promote`} className="btn btn-outline-secondary btn-sm">
