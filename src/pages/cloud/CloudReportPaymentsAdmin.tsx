@@ -92,7 +92,7 @@ export function CloudReportPaymentsAdmin() {
             <h2 className="h6 fw-bold">Price per learner report</h2>
             <p className="text-muted small">
               Charged per learner report released (print, PDF/zip, SMS). <strong>0 means reports are free</strong> and
-              nothing is locked. One free full report per class each term. You can set a different price for one school
+              nothing is locked. Every generated report is counted - there is no free report. You can set a different price for one school
               in the table below.
             </p>
             <div className="input-group" style={{ maxWidth: 280 }}>

@@ -40,9 +40,6 @@ export function CloudReportFees() {
   const [price, setPrice] = useState(0);
   const [history, setHistory] = useState<ReportPaymentRow[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [method, setMethod] = useState("mobile_money");
-  const [reference, setReference] = useState("");
-  const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -143,26 +140,6 @@ export function CloudReportFees() {
       ids.forEach((i) => (all ? n.delete(i) : n.add(i)));
       return n;
     });
-  }
-
-  async function submit() {
-    if (!term || selected.size === 0) return;
-    if (!window.confirm(`Submit a payment claim for ${selected.size} report(s) - ${money(total)}?`)) return;
-    setBusy(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      const p = await ReportBillingService.submit(term.id, [...selected], method, reference.trim(), notes.trim());
-      setSuccess(`Claim submitted for ${p.learner_count} report(s) - ${money(p.amount)}. These unlock once the Super Admin approves the payment.`);
-      setSelected(new Set());
-      setReference("");
-      setNotes("");
-      await load(term);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not submit the payment.");
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function payOnline() {
@@ -293,35 +270,9 @@ export function CloudReportFees() {
               <button className="btn btn-success mb-3" disabled={busy} onClick={payOnline}>
                 Pay {money(total)} online (Paystack) - unlocks automatically
               </button>
-              <div className="small text-muted mb-2">
-                Paid by Paystack above = unlocked automatically. Already paid another way (MoMo, bank, cash)? Submit a claim
-                instead - those need Super Admin approval:
-              </div>
-              <div className="row g-2">
-                <div className="col-md-4">
-                  <label className="form-label small mb-1">How did you pay?</label>
-                  <select className="form-select" value={method} onChange={(e) => setMethod(e.target.value)}>
-                    {["mobile_money", "bank_transfer", "cash", "other"].map((m) => (
-                      <option key={m} value={m}>
-                        {METHOD_LABEL[m]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small mb-1">Transaction reference</label>
-                  <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. MoMo transaction ID" />
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small mb-1">Note (optional)</label>
-                  <input className="form-control" value={notes} onChange={(e) => setNotes(e.target.value)} />
-                </div>
-              </div>
-              <button className="btn btn-primary mt-3" disabled={busy} onClick={submit}>
-                {busy ? "Submitting..." : `Submit payment of ${money(total)}`}
-              </button>
-              <p className="text-muted small mt-2 mb-0">
-                The amount is worked out by the system. Your reports unlock once the Super Admin confirms the payment.
+              <p className="text-muted small mb-0">
+                You pay with Mobile Money through Paystack. Your reports unlock automatically as soon as the payment is
+                confirmed - no approval is needed.
               </p>
             </div>
           )}
