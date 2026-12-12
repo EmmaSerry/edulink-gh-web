@@ -21,6 +21,25 @@ function fullNameOf(s: StudentRow): string {
 }
 
 /**
+ * A saved report keeps a frozen copy of the term details from the moment it was generated. If the
+ * vacation / reopening dates are corrected later under Settings > Academic, show the CURRENT dates
+ * on the saved report right away (no need to regenerate just for a date fix).
+ */
+function withCurrentTermDates(report: GeneratedReportRow, term: TermRow): GeneratedReportRow {
+  const snap = report.snapshot_data as unknown as ReportSnapshot | null;
+  if (!snap || !snap.term) return report;
+  const next = {
+    ...snap,
+    term: {
+      ...snap.term,
+      vacationDate: term.vacation_date ?? snap.term.vacationDate,
+      reopeningDate: term.reopening_date ?? snap.term.reopeningDate,
+    },
+  };
+  return { ...report, snapshot_data: next as unknown as GeneratedReportRow["snapshot_data"] };
+}
+
+/**
  * Reports for one learner. Pick the CLASS first, then the learner from that
  * class (so a school with hundreds of learners never has to scroll one long
  * list). Every generated report is counted for payment
@@ -131,8 +150,10 @@ export function CloudReportView() {
       .then(async ([validationResult, existing]) => {
         if (cancelled) return;
         setValidation(validationResult);
-        setReport(existing);
-        setStale(existing ? await CloudReportGenerationService.isStale(existing) : false);
+        setReport(existing ? withCurrentTermDates(existing, term) : null);
+        const frozenDays = (existing?.snapshot_data as unknown as ReportSnapshot | undefined)?.term?.totalSchoolDays;
+        const daysChanged = !!existing && frozenDays !== undefined && frozenDays !== (term.total_school_days ?? 0);
+        setStale(existing ? daysChanged || (await CloudReportGenerationService.isStale(existing)) : false);
       })
       .catch((err) => !cancelled && setStudentError(err instanceof Error ? err.message : "Could not load this student's report status."))
       .finally(() => !cancelled && setLoadingStudent(false));
