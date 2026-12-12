@@ -5,6 +5,7 @@ import { ReportFeesSection } from "../ReportFeesSection";
 import { SignatureBlock } from "../SignatureBlock";
 import { KgLegend } from "../KgLegend";
 import { formatDateForDisplay } from "@utils/dateUtils";
+import "@styles/kg-cover.css";
 
 /**
  * KG (Kindergarten) report - Module 15b redesign, revised to a fixed
@@ -151,18 +152,19 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
     <>
       {/* ---------------- Page 1: Cover + Learner Information ---------------- */}
       <ReportPage settings={settings} school={school} isLastPage={false}>
-        {/* Letterhead row - district seal + wordmark on the left, the
-            school's own logo slot on the right, matching the physical
-            office letterhead this was modelled on. */}
+        {/* Letterhead banner in the school's two colours: district logo (logo only - no district
+            name) on the left, the SCHOOL NAME in the middle, the school's own logo on the right. */}
         <div className="kg-cover-letterhead">
           <div className="kg-cover-district">
             {school.districtLogoDataUrl && (
-              <img src={school.districtLogoDataUrl} alt="" className="district-logo" />
+              <span className="district-plate">
+                <img src={school.districtLogoDataUrl} alt="" className="district-logo" />
+              </span>
             )}
-            <div className="wordmark">
-              {school.district || "District"}
-              {school.region && <span className="region">{school.region} Region</span>}
-            </div>
+          </div>
+          <div className="kg-cover-school-name">
+            <div className="name">{school.name || "School"}</div>
+            {school.motto && <div className="motto">{school.motto}</div>}
           </div>
           <div className="kg-cover-school-logo-box">
             {school.logoDataUrl ? (
@@ -182,15 +184,18 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
 
         <div className="kg-cover-photo-centered">
           <div className="kg-cover-learner-photo">
-            {student.photoDataUrl ? (
-              <img src={student.photoDataUrl} alt="" />
-            ) : (
-              <span className="placeholder">{initialsOf(student.fullName)}</span>
-            )}
+            <div className="inner">
+              {student.photoDataUrl ? (
+                <img src={student.photoDataUrl} alt="" />
+              ) : (
+                <span className="placeholder">{initialsOf(student.fullName)}</span>
+              )}
+            </div>
           </div>
         </div>
 
         <div className="kg-cover-learner-name">{student.fullName}</div>
+        <div className="kg-cover-rule" />
 
         <div className="actrs-report-info-grid">
           <div>
@@ -228,6 +233,7 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
         <div className="mt-2">
           <KgLegend />
         </div>
+        <div className="kg-cover-bottom-band" />
       </ReportPage>
 
       {/* ---------------- Page 2: first three learning areas ---------------- */}

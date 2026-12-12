@@ -1,0 +1,124 @@
+/**
+ * KG report cover page: the school's own two colours in gradient combination, and the school name
+ * (not the district name) on the letterhead. Loaded after report-print.css so it refines it.
+ * Only PDF-safe features: flex, linear gradients, border radius, plain borders and rgba.
+ * Text on the colours uses --on-header (white or near-black, picked automatically by ReportPage).
+ */
+
+.actrs-report-page .kg-cover-letterhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 18px;
+  margin-bottom: 6mm;
+  border-radius: 14px;
+  background-color: var(--report-primary);
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.16)),
+    linear-gradient(105deg, var(--report-primary) 0%, var(--report-secondary) 100%);
+}
+
+.actrs-report-page .kg-cover-district { flex: 0 0 auto; display: flex; align-items: center; min-width: 96px; }
+
+.actrs-report-page .kg-cover-district .district-plate {
+  display: inline-block;
+  background: #fff;
+  border-radius: 14px;
+  padding: 6px;
+  line-height: 0;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.actrs-report-page .kg-cover-district .district-logo { width: 84px; height: 84px; object-fit: contain; flex-shrink: 0; }
+
+.actrs-report-page .kg-cover-school-name { flex: 1 1 auto; min-width: 0; text-align: center; }
+
+.actrs-report-page .kg-cover-school-name .name {
+  color: var(--on-header, #fff);
+  text-shadow: var(--on-header-shadow, 0 1px 2px rgba(0, 0, 0, 0.25));
+  font-weight: 800;
+  font-size: 1.55em;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.actrs-report-page .kg-cover-school-name .motto {
+  margin-top: 4px;
+  color: var(--on-header-soft, rgba(255, 255, 255, 0.92));
+  font-style: italic;
+  font-size: 0.85em;
+}
+
+.actrs-report-page .kg-cover-school-logo-box {
+  width: 104px;
+  height: 104px;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+/* title pill: filled with the school's gradient */
+.actrs-report-page .kg-cover-titles .form-title {
+  color: var(--on-header, #fff);
+  border: none;
+  box-shadow: none;
+  padding: 6px 32px;
+  background-color: var(--report-primary);
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12)),
+    linear-gradient(105deg, var(--report-primary) 0%, var(--report-secondary) 100%);
+}
+
+/* learner photo: gradient ring */
+.actrs-report-page .kg-cover-learner-photo {
+  padding: 5px;
+  border: none;
+  background-color: var(--report-primary);
+  background-image: linear-gradient(135deg, var(--report-primary) 0%, var(--report-secondary) 100%);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+  display: block;
+  overflow: visible;
+}
+
+.actrs-report-page .kg-cover-learner-photo .inner {
+  width: 100%;
+  height: 100%;
+  border: 3px solid #fff;
+  border-radius: 11px;
+  background: #eef1f5;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.actrs-report-page .kg-cover-learner-photo .inner img { width: 100%; height: 100%; object-fit: cover; }
+
+.actrs-report-page .kg-cover-learner-name { margin-bottom: 3mm; }
+
+/* gradient rule under the learner's name */
+.actrs-report-page .kg-cover-rule {
+  width: 62%;
+  height: 5px;
+  margin: 0 auto 6mm;
+  border-radius: 3px;
+  background-color: var(--report-primary);
+  background-image: linear-gradient(90deg, var(--report-primary) 0%, var(--report-secondary) 100%);
+}
+
+/* identification grid: gradient left edge */
+.actrs-report-page .kg-cover-letterhead ~ .actrs-report-info-grid {
+  border-left: 5px solid var(--report-primary);
+  border-right: 5px solid var(--report-secondary);
+}
+
+/* closing band at the foot of the cover */
+.actrs-report-page .kg-cover-bottom-band {
+  height: 12px;
+  margin-top: 8mm;
+  border-radius: 6px;
+  background-color: var(--report-primary);
+  background-image: linear-gradient(90deg, var(--report-primary) 0%, var(--report-secondary) 100%);
+}
