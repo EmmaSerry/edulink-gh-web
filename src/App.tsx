@@ -52,6 +52,8 @@ import { CloudDuplicates } from "@pages/cloud/CloudDuplicates";
 import { CloudInactiveSchools } from "@pages/cloud/CloudInactiveSchools";
 import { CloudExportData } from "@pages/cloud/CloudExportData";
 import { CensusSubmitPage } from "@pages/public/CensusSubmitPage";
+import { ParentReportPage } from "@pages/public/ParentReportPage";
+import { VerifyReportPage } from "@pages/public/VerifyReportPage";
 import { RequireAuth } from "@components/RequireAuth";
 import { RequireApprovedSchool } from "@components/RequireApprovedSchool";
 import { RequireAdmin } from "@components/RequireAdmin";
@@ -80,6 +82,8 @@ export default function App() {
         <Route path="/guide" element={<PublicGuide />} />
         <Route path="/guide/:role" element={<PublicGuide />} />
         <Route path="/census-submit/:token" element={<CensusSubmitPage />} />
+        <Route path="/r/:token" element={<ParentReportPage />} />
+        <Route path="/verify/:code" element={<VerifyReportPage />} />
 
         <Route element={<CloudAuthLayout />}>
           <Route path="/login" element={<CloudLogin />} />

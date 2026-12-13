@@ -3,6 +3,7 @@ import type { TemplateSettings } from "@models/TemplateSettings";
 import { ReportPage } from "../ReportPage";
 import { ReportFeesSection } from "../ReportFeesSection";
 import { SignatureBlock } from "../SignatureBlock";
+import { VerifyQr } from "../VerifyQr";
 import { KgLegend } from "../KgLegend";
 import { formatDateForDisplay } from "@utils/dateUtils";
 import "@styles/kg-cover.css";
@@ -283,6 +284,7 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
           classTeacherSignatureDataUrl={kgRemarks?.classTeacherSignatureDataUrl}
           headTeacherName={kgRemarks?.headTeacherName}
         />
+        <VerifyQr verification={snapshot.verification} />
         {school.reportFooter && <div className="actrs-report-footer">{school.reportFooter}</div>}
       </ReportPage>
     </>

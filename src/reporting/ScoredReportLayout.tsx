@@ -5,6 +5,7 @@ import { ReportPage } from "./ReportPage";
 import { ReportHeader } from "./ReportHeader";
 import { ReportFeesSection } from "./ReportFeesSection";
 import { SignatureBlock } from "./SignatureBlock";
+import { VerifyQr } from "./VerifyQr";
 import { formatDateForDisplay } from "@utils/dateUtils";
 import { mixHex, safeHex, shade, tileFor } from "./colorContrast";
 
@@ -233,6 +234,8 @@ export function ScoredReportLayout({
         classTeacherSignatureDataUrl={scoredRemarks?.classTeacherSignatureDataUrl}
         headTeacherName={scoredRemarks?.headTeacherName}
       />
+
+      <VerifyQr verification={snapshot.verification} />
 
       {school.reportFooter && <div className="actrs-report-footer">{school.reportFooter}</div>}
     </ReportPage>

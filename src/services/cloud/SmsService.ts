@@ -26,6 +26,8 @@ export interface SendSmsInput {
   includeFeesThisTerm?: boolean;
   includeFeesNextTerm?: boolean;
   includeReopeningDate?: boolean;
+  /** Adds a private link to each pupil's report card for the term (opens on the parent's phone). */
+  includeReportLink?: boolean;
 }
 
 class CloudSmsServiceImpl {
@@ -49,6 +51,7 @@ class CloudSmsServiceImpl {
       includeFeesThisTerm: input.includeFeesThisTerm ?? false,
       includeFeesNextTerm: input.includeFeesNextTerm ?? false,
       includeReopeningDate: input.includeReopeningDate ?? false,
+      includeReportLink: input.includeReportLink ?? false,
     });
   }
 

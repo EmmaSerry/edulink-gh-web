@@ -183,4 +183,7 @@ export interface ReportSnapshot {
 
   // Private schools only - see ReportSnapshotFeeSummary above.
   feeSummary?: ReportSnapshotFeeSummary;
+
+  /** Added when a report is shown or exported: where the printed QR code points. */
+  verification?: { code: string; url: string };
 }

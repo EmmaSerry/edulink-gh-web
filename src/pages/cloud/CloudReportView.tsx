@@ -11,6 +11,7 @@ import { validateReportPrerequisites, type ReportValidationResult } from "@servi
 import { generatePdfFromPages, sanitizeFileNamePart, downloadBlob } from "@services/cloud/PdfService";
 import { ReportBillingService, type LockState } from "@services/cloud/ReportBillingService";
 import { ReportLockShield } from "@components/ReportLockShield";
+import { withVerification, parentReportUrl } from "@/lib/reportVerify";
 import { ReportPrintSurface } from "@reporting/ReportPrintSurface";
 import type { ReportSnapshot } from "@reporting/ReportSnapshot.types";
 import type { TemplateSettings } from "@models/TemplateSettings";
@@ -163,7 +164,10 @@ export function CloudReportView() {
   }, [studentId, term]);
 
   const snapshot = useMemo<ReportSnapshot | null>(
-    () => (report ? (report.snapshot_data as unknown as ReportSnapshot) : null),
+    () =>
+      report
+        ? withVerification(report.snapshot_data as unknown as ReportSnapshot, (report as { verify_code?: string | null }).verify_code)
+        : null,
     [report]
   );
 
@@ -206,6 +210,22 @@ export function CloudReportView() {
       setStudentError(err instanceof Error ? err.message : "Could not export this report as a PDF.");
     } finally {
       setExporting(false);
+    }
+  }
+
+  const [linkNote, setLinkNote] = useState<string | null>(null);
+  async function handleCopyLink() {
+    const token = (report as { share_token?: string | null } | null)?.share_token;
+    if (!token) {
+      setLinkNote("Regenerate this report once, then the parent link will be available.");
+      return;
+    }
+    const url = parentReportUrl(token);
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkNote(`Parent link copied: ${url}`);
+    } catch {
+      setLinkNote(`Parent link: ${url}`);
     }
   }
 
@@ -305,6 +325,9 @@ export function CloudReportView() {
                   <button className="btn btn-outline-secondary" onClick={handlePrint}>
                     Print
                   </button>
+                  <button className="btn btn-outline-secondary" onClick={handleCopyLink}>
+                    Copy parent link
+                  </button>
                 </>
               )}
               {report && locked && (
@@ -317,6 +340,7 @@ export function CloudReportView() {
           </div>
         )}
 
+        {linkNote && <div className="alert alert-info py-2 small">{linkNote}</div>}
         {report && locked && (
           <div className="alert alert-warning">
             <strong>Locked - unpaid preview.</strong> This report is counted for payment

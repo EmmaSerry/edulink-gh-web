@@ -11,6 +11,10 @@ const QUICK_TEMPLATES: Array<{ label: string; text: string }> = [
     text: "Dear {guardian_name}, {student_name}'s report for this term is ready for pickup at {school_name}. Thank you.",
   },
   {
+    label: "Report card link",
+    text: "Dear {guardian_name}, {student_name}'s report card for this term is ready. Open it with the link below. Thank you. - {school_name}",
+  },
+  {
     label: "School closing / reopening",
     text: "Dear {guardian_name}, please note {school_name} will be closing on [date] and reopening on [date]. Thank you.",
   },
@@ -24,6 +28,7 @@ const PLACEHOLDERS: Array<{ token: string; label: string }> = [
   { token: "{guardian_name}", label: "Guardian name" },
   { token: "{student_name}", label: "Pupil name" },
   { token: "{school_name}", label: "School name" },
+  { token: "{report_link}", label: "Report link" },
 ];
 
 const MAX_MESSAGE_LENGTH = 480;
@@ -52,6 +57,7 @@ export function CloudSmsToParents() {
   const [includeFeesThisTerm, setIncludeFeesThisTerm] = useState(false);
   const [includeFeesNextTerm, setIncludeFeesNextTerm] = useState(false);
   const [includeReopeningDate, setIncludeReopeningDate] = useState(false);
+  const [includeReportLink, setIncludeReportLink] = useState(false);
   const [schoolIsPrivate, setSchoolIsPrivate] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -131,6 +137,7 @@ export function CloudSmsToParents() {
         includeFeesThisTerm: schoolIsPrivate ? includeFeesThisTerm : false,
         includeFeesNextTerm: schoolIsPrivate ? includeFeesNextTerm : false,
         includeReopeningDate,
+        includeReportLink: includeReportLink || message.includes("{report_link}"),
       });
       setSendResult(result);
     } catch (err) {
@@ -273,6 +280,19 @@ export function CloudSmsToParents() {
                 </div>
               </>
             )}
+            <div className="form-check mt-2">
+              <input
+                type="checkbox"
+                className="form-check-input"
+                id="includeReportLink"
+                checked={includeReportLink}
+                onChange={(e) => setIncludeReportLink(e.target.checked)}
+              />
+              <label className="form-check-label small" htmlFor="includeReportLink">
+                Add a private link to each pupil's report card (opens on the parent's phone; a different link every term).
+                Only pupils whose report has been generated and released get one.
+              </label>
+            </div>
             <div className="form-check mt-2">
               <input
                 type="checkbox"
