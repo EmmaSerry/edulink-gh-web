@@ -11,6 +11,8 @@ import { rest } from "@/lib/supabaseClient";
 interface Verified {
   ok: boolean;
   released?: boolean;
+  share_token?: string | null;
+  price?: number;
   student_name?: string;
   class_name?: string;
   school_name?: string;
@@ -91,6 +93,14 @@ export function VerifyReportPage() {
             {!d.is_kg && row("Grade", d.grade)}
             {!d.is_kg && row("Position", d.position)}
             {row("Issued", d.generated_at ? new Date(d.generated_at).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : null)}
+            {d.released && d.share_token && (
+              <a
+                href={`/r/${d.share_token}`}
+                style={{ display: "block", textAlign: "center", marginTop: 16, background: "#1c6feb", color: "#fff", borderRadius: 12, padding: "13px 16px", fontWeight: 800, fontSize: "1rem", textDecoration: "none" }}
+              >
+                View full report (pay GH₵{Number(d.price ?? 1).toFixed(2)})
+              </a>
+            )}
             <p style={{ fontSize: ".85rem", color: "#4a5b7a", marginTop: 14, marginBottom: 0 }}>
               Compare these details with the printed card. If anything is different, the card has been altered.
             </p>

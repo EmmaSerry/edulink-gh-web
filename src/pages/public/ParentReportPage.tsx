@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useParams } from "react-router-dom";
 import { rest } from "@/lib/supabaseClient";
 import { withVerification } from "@/lib/reportVerify";
+import { parentPay } from "@/lib/parentPay";
 import { generatePdfFromPages, sanitizeFileNamePart, downloadBlob } from "@services/cloud/PdfService";
 import { ReportPrintSurface } from "@reporting/ReportPrintSurface";
 import type { ReportSnapshot } from "@reporting/ReportSnapshot.types";
@@ -11,12 +12,17 @@ import { DEFAULT_TEMPLATE_SETTINGS } from "@models/TemplateSettings";
 /**
  * Public page opened from the link a school sends to parents by SMS: /r/<link>.
  * No sign-in. Shows the learner's report card exactly as the school printed it (with the QR code),
- * and lets the parent save it as a PDF. Works only once the school has released the report.
+ * and lets the parent save it as a PDF. Works only once the school has released the report AND the parent has paid
+ * the small viewing fee (Mobile Money through Paystack). One payment opens that report for good.
  */
 
 interface SharedReport {
   ok: boolean;
-  error?: "not_found" | "locked";
+  error?: "not_found" | "locked" | "payment_required";
+  price?: number;
+  class_name?: string;
+  academic_year?: string;
+  generated_at?: string;
   snapshot?: ReportSnapshot;
   settings?: Record<string, unknown> | null;
   verify_code?: string;
@@ -52,7 +58,9 @@ function toSettings(row: Record<string, unknown> | null | undefined): TemplateSe
 
 export function ParentReportPage() {
   const { token = "" } = useParams();
-  const [state, setState] = useState<"loading" | "ok" | "locked" | "missing" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ok" | "locked" | "pay" | "confirming" | "missing" | "error">("loading");
+  const [paying, setPaying] = useState(false);
+  const [payMsg, setPayMsg] = useState<string | null>(null);
   const [data, setData] = useState<SharedReport | null>(null);
   const [pages, setPages] = useState<HTMLElement[]>([]);
   const [saving, setSaving] = useState(false);
@@ -61,20 +69,86 @@ export function ParentReportPage() {
   const [boxHeight, setBoxHeight] = useState<number | undefined>(undefined);
   const innerRef = useRef<HTMLDivElement>(null);
 
+  const fetchReport = useCallback(async () => {
+    const r = await rest.rpc<SharedReport>("get_shared_report", { p_token: token });
+    setData(r);
+    return r;
+  }, [token]);
+
   useEffect(() => {
     let cancelled = false;
-    rest
-      .rpc<SharedReport>("get_shared_report", { p_token: token })
-      .then((r) => {
+    const wait = (ms: number) => new Promise((res) => window.setTimeout(res, ms));
+    (async () => {
+      try {
+        const returned = new URLSearchParams(window.location.search).get("reference");
+        let r = await fetchReport();
         if (cancelled) return;
-        setData(r);
-        setState(r.ok ? "ok" : r.error === "locked" ? "locked" : "missing");
-      })
-      .catch(() => !cancelled && setState("error"));
+        if (r.error === "payment_required") {
+          // Coming back from Paystack (or the parent paid earlier and closed the page): confirm with Paystack first.
+          if (returned) setState("confirming");
+          let paid = false;
+          for (let i = 0; i < (returned ? 6 : 1); i++) {
+            try {
+              paid = (await parentPay.verify(token, returned)).paid;
+            } catch {
+              /* try again */
+            }
+            if (paid || cancelled) break;
+            if (returned) await wait(3000);
+          }
+          if (cancelled) return;
+          if (paid) r = await fetchReport();
+          if (returned) window.history.replaceState(null, "", window.location.pathname);
+        }
+        if (cancelled) return;
+        setState(r.ok ? "ok" : r.error === "locked" ? "locked" : r.error === "payment_required" ? "pay" : "missing");
+        if (!r.ok && r.error === "payment_required" && returned) setPayMsg("We could not confirm your payment yet. If you have paid, wait a minute and tap \"I have paid - check again\".");
+      } catch {
+        if (!cancelled) setState("error");
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, fetchReport]);
+
+  async function startPayment() {
+    setPaying(true);
+    setPayMsg(null);
+    try {
+      const r = await parentPay.checkout(token);
+      if (r.already) {
+        const again = await fetchReport();
+        if (again.ok) setState("ok");
+      } else if (r.authorizationUrl) {
+        window.location.assign(r.authorizationUrl);
+        return;
+      }
+    } catch (e) {
+      setPayMsg(e instanceof Error ? e.message : "Could not start the payment. Please try again.");
+    }
+    setPaying(false);
+  }
+
+  async function checkAgain() {
+    setPaying(true);
+    setPayMsg(null);
+    try {
+      const v = await parentPay.verify(token, null);
+      if (v.paid) {
+        const again = await fetchReport();
+        if (again.ok) {
+          setState("ok");
+          setPaying(false);
+          return;
+        }
+      }
+      setPayMsg(v.failed ? "The payment was not completed. You can try again." : "We have not received a payment yet. If you have just paid, wait a minute and try again.");
+    } catch {
+      setPayMsg("Could not check right now. Please try again.");
+    }
+    setPaying(false);
+  }
 
   // Fit the A4 page to the phone's width.
   useEffect(() => {
@@ -130,6 +204,53 @@ export function ParentReportPage() {
         </div>
       </div>
     );
+  if (state === "confirming")
+    return (
+      <div style={shell}>
+        <div style={card}>
+          <h1 style={{ fontSize: "1.3rem", fontWeight: 800 }}>Confirming your payment…</h1>
+          <p>Please wait a moment. Do not close this page.</p>
+        </div>
+      </div>
+    );
+  if (state === "pay") {
+    const price = Number(data?.price ?? 1);
+    const rowStyle: CSSProperties = { display: "flex", justifyContent: "space-between", gap: 12, padding: "7px 0", borderBottom: "1px solid #e6ebf3", textAlign: "left" };
+    const issued = data?.generated_at ? new Date(data.generated_at).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : null;
+    return (
+      <div style={shell}>
+        <div style={{ ...card, background: "#fff", borderRadius: 16, boxShadow: "0 8px 28px rgba(16,32,63,.15)", marginTop: 24 }}>
+          <h1 style={{ fontSize: "1.35rem", fontWeight: 800, margin: "0 0 4px" }}>Your child's report card is ready</h1>
+          <p style={{ color: "#4a5b7a", marginTop: 0 }}>Pay GH₵{price.toFixed(2)} with Mobile Money to view and save the full report card as a PDF.</p>
+          <div style={{ margin: "14px 0" }}>
+            {data?.student_name && <div style={rowStyle}><span style={{ color: "#4a5b7a" }}>Learner</span><strong>{data.student_name}</strong></div>}
+            {data?.class_name && <div style={rowStyle}><span style={{ color: "#4a5b7a" }}>Class</span><strong>{data.class_name}</strong></div>}
+            {data?.school_name && <div style={rowStyle}><span style={{ color: "#4a5b7a" }}>School</span><strong style={{ textAlign: "right" }}>{data.school_name}</strong></div>}
+            {data?.term_name && <div style={rowStyle}><span style={{ color: "#4a5b7a" }}>Term</span><strong>{[data.term_name, data.academic_year].filter(Boolean).join(", ")}</strong></div>}
+            {issued && <div style={rowStyle}><span style={{ color: "#4a5b7a" }}>Issued</span><strong>{issued}</strong></div>}
+          </div>
+          {payMsg && <div style={{ background: "#fff6e0", border: "1px solid #d9a21b", borderRadius: 10, padding: 10, marginBottom: 10, fontSize: ".92rem" }}>{payMsg}</div>}
+          <button
+            onClick={startPayment}
+            disabled={paying}
+            style={{ width: "100%", background: "#1c6feb", color: "#fff", border: 0, borderRadius: 12, padding: "14px 18px", fontWeight: 800, fontSize: "1.05rem", opacity: paying ? 0.6 : 1 }}
+          >
+            {paying ? "Please wait…" : `Pay GH₵${price.toFixed(2)} to view full report`}
+          </button>
+          <button
+            onClick={checkAgain}
+            disabled={paying}
+            style={{ marginTop: 10, background: "transparent", color: "#1c6feb", border: 0, fontWeight: 700, fontSize: ".95rem" }}
+          >
+            I have paid - check again
+          </button>
+          <p style={{ fontSize: ".8rem", color: "#7a88a6", marginTop: 12, marginBottom: 0 }}>
+            Pay once. This report then opens any time from the same link, on any phone. Secure payment by Paystack (Mobile Money).
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (state === "locked")
     return (
       <div style={shell}>

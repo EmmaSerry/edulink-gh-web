@@ -6,6 +6,7 @@ import {
   type PaymentSettings,
   type SchoolBillingRow,
 } from "@services/cloud/ReportBillingService";
+import { rest } from "@/lib/supabaseClient";
 import { ReportUnlockPanel } from "@components/ReportUnlockPanel";
 
 function money(n: number): string {
@@ -28,6 +29,7 @@ export function CloudReportPaymentsAdmin() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [overrideDraft, setOverrideDraft] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
+  const [parentPrice, setParentPrice] = useState("");
 
   async function load() {
     const [s, p, sc] = await Promise.all([
@@ -42,6 +44,12 @@ export function CloudReportPaymentsAdmin() {
     setOnbPrivate(String(s.onboarding_fee_private));
     setPayments(p);
     setSchools(sc);
+    try {
+      const pp = await rest.rpc<number>("parent_view_price", {});
+      setParentPrice(String(pp));
+    } catch {
+      /* the parent-pays step has not been run yet */
+    }
   }
 
   useEffect(() => {
@@ -85,6 +93,28 @@ export function CloudReportPaymentsAdmin() {
       <p className="text-muted">Set what schools pay, and approve their payments.</p>
       {error && <div className="alert alert-danger">{error}</div>}
       {ok && <div className="alert alert-success">{ok}</div>}
+
+      <div className="row g-3 mb-4">
+        <div className="col-lg-6">
+          <div className="actrs-card p-3 h-100">
+            <h2 className="h6 fw-bold">Parent viewing fee</h2>
+            <p className="text-muted small">
+              What a parent pays (Mobile Money, via Paystack) to open a learner's full report card from the SMS link or the QR page. They pay once per
+              report. <strong>0 means parents view for free.</strong> Otherwise at least 0.50. Applies to parent payments made after you save.
+            </p>
+            <div className="input-group" style={{ maxWidth: 280 }}>
+              <span className="input-group-text">GHS</span>
+              <input className="form-control" type="number" min="0" step="0.5" value={parentPrice} onChange={(e) => setParentPrice(e.target.value)} />
+              <button
+                className="btn btn-primary"
+                onClick={() => run(() => rest.rpc<void>("set_parent_view_price", { p_price: Number(parentPrice || 0) }), "Parent viewing fee saved.")}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div className="row g-3 mb-4">
         <div className="col-lg-6">
