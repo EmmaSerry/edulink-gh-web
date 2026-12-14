@@ -11,6 +11,7 @@ import { ReportBillingService, type LockState } from "@services/cloud/ReportBill
 import { generatePdfFromPages, sanitizeFileNamePart, downloadBlob } from "@services/cloud/PdfService";
 import { ReportLockShield } from "@components/ReportLockShield";
 import { withVerification } from "@/lib/reportVerify";
+import { loadFeeBlocks, withFees } from "@/lib/reportFees";
 import { ReportPrintSurface } from "@reporting/ReportPrintSurface";
 import type { TemplateSettings } from "@models/TemplateSettings";
 import type { TermRow, ClassRow } from "@/types/database";
@@ -163,7 +164,14 @@ export function CloudBatchReportGeneration() {
       const out = await BatchReportService.generateClass(classId, term.id, (done, total) => setProgress({ done, total }), only);
       const lockState: LockState | null = await ReportBillingService.getLockState(term.id).catch(() => null);
       // the printed QR code needs the report's own verification code
-      setItems(out.items.map((i) => ({ ...i, snapshot: withVerification(i.snapshot, (i.report as { verify_code?: string | null }).verify_code) })));
+      // the printed card also carries the latest school fees (private schools)
+      const feeBlocks = await loadFeeBlocks(term.id, out.items.map((i) => i.studentId));
+      setItems(
+        out.items.map((i) => ({
+          ...i,
+          snapshot: withFees(withVerification(i.snapshot, (i.report as { verify_code?: string | null }).verify_code), feeBlocks[i.studentId]),
+        }))
+      );
       setFailed(out.failed);
       setLock(lockState);
       setViewId(null);

@@ -163,6 +163,12 @@ export interface ReportSnapshotFeeSummary {
   totalDue: number;
   totalPaid: number;
   totalBalance: number;
+  /** Balance still owed from earlier terms (arrears). Added when the card is opened, always the latest figure. */
+  previousBalance?: number;
+  /** Total of next term's fees for this learner's level, when the school has set them. */
+  nextTermFees?: number | null;
+  /** True when the learner has not been billed yet: only the school's fee schedule is shown (no paid / balance). */
+  scheduleOnly?: boolean;
 }
 
 export interface ReportSnapshot {

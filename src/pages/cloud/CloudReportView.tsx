@@ -12,6 +12,7 @@ import { generatePdfFromPages, sanitizeFileNamePart, downloadBlob } from "@servi
 import { ReportBillingService, type LockState } from "@services/cloud/ReportBillingService";
 import { ReportLockShield } from "@components/ReportLockShield";
 import { withVerification, parentReportUrl } from "@/lib/reportVerify";
+import { loadFeeBlocks, withFees } from "@/lib/reportFees";
 import { ReportPrintSurface } from "@reporting/ReportPrintSurface";
 import type { ReportSnapshot } from "@reporting/ReportSnapshot.types";
 import type { TemplateSettings } from "@models/TemplateSettings";
@@ -163,12 +164,29 @@ export function CloudReportView() {
     };
   }, [studentId, term]);
 
+  // Latest school fees (private schools) - always current, even on a report generated earlier.
+  const [feeBlock, setFeeBlock] = useState<ReportSnapshot["feeSummary"] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setFeeBlock(null);
+    if (!report) return;
+    loadFeeBlocks(report.term_id, [report.student_id]).then((m) => {
+      if (!cancelled) setFeeBlock(m[report.student_id] ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [report]);
+
   const snapshot = useMemo<ReportSnapshot | null>(
     () =>
       report
-        ? withVerification(report.snapshot_data as unknown as ReportSnapshot, (report as { verify_code?: string | null }).verify_code)
+        ? withFees(
+            withVerification(report.snapshot_data as unknown as ReportSnapshot, (report as { verify_code?: string | null }).verify_code),
+            feeBlock
+          )
         : null,
-    [report]
+    [report, feeBlock]
   );
 
   // A generated report is locked until it is paid for.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudTermService } from "@services/cloud/TermService";
 import { CloudClassService } from "@services/cloud/ClassService";
@@ -313,6 +313,89 @@ export function CloudAssessmentWorkspace() {
     };
   }, [isSkillLevel, selectedLevel, learningAreaId]);
 
+  // "Save all marks": a second assurance on top of the automatic save. Reads every box on the screen, saves anything
+  // not yet saved, then re-reads the marks from the server to confirm they are really stored.
+  const marksRef = useRef<HTMLDivElement>(null);
+  const [savingAll, setSavingAll] = useState(false);
+  const [saveAllMsg, setSaveAllMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function saveAllMarks() {
+    if (!term || !session || !subjectId || !marksRef.current) return;
+    setSavingAll(true);
+    setSaveAllMsg(null);
+    setClassError(null);
+    const inputs = Array.from(marksRef.current.querySelectorAll<HTMLInputElement>("input[data-stu]"));
+    const nextScores = new Map(scores);
+    let saved = 0;
+    let failed = 0;
+    let invalid = 0;
+    for (const el of inputs) {
+      const studentId = el.dataset.stu as string;
+      const field = el.dataset.field as "sba" | "exam";
+      const raw = el.value.trim();
+      const value = raw === "" ? null : Number(raw);
+      if (value !== null && (Number.isNaN(value) || value < 0 || value > 50)) {
+        invalid += 1;
+        el.classList.add("is-invalid");
+        continue;
+      }
+      el.classList.remove("is-invalid");
+      const key = `${studentId}:${subjectId}`;
+      const previous = nextScores.get(key) ?? { sba: null, exam: null };
+      if (previous[field] === value) continue;
+      try {
+        const updated = await CloudScoreRecordService.upsertField(
+          studentId,
+          term.id,
+          subjectId,
+          field === "sba" ? "sbaScore" : "examScore",
+          value,
+          session.id
+        );
+        nextScores.set(key, { sba: updated.sba_score, exam: updated.exam_score });
+        saved += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    // Confirm with the server what is actually stored.
+    let mismatches = 0;
+    let verified = false;
+    if (failed === 0) {
+      try {
+        const fresh = await CloudScoreRecordService.getForStudents(term.id, students.map((x) => x.id));
+        const serverMap = new Map(fresh.map((r) => [`${r.student_id}:${r.subject_id}`, { sba: r.sba_score, exam: r.exam_score }]));
+        for (const el of inputs) {
+          if (el.classList.contains("is-invalid")) continue;
+          const raw = el.value.trim();
+          const value = raw === "" ? null : Number(raw);
+          const got = serverMap.get(`${el.dataset.stu}:${subjectId}`);
+          if ((got ? got[el.dataset.field as "sba" | "exam"] : null) !== value) mismatches += 1;
+        }
+        for (const [k, v] of serverMap) nextScores.set(k, v);
+        verified = true;
+      } catch {
+        verified = false;
+      }
+    }
+    setScores(nextScores);
+    setSavingAll(false);
+    if (invalid > 0) {
+      setSaveAllMsg({ ok: false, text: `${invalid} mark(s) are not a number from 0 to 50 (shown in red). Correct them and tap Save all again.` });
+    } else if (failed > 0 || mismatches > 0) {
+      setSaveAllMsg({
+        ok: false,
+        text: navigator.onLine
+          ? "Some marks could not be saved. Tap Save all marks again."
+          : "No internet connection - marks were not saved. Reconnect, then tap Save all marks again (do not close this page).",
+      });
+    } else if (!verified) {
+      setSaveAllMsg({ ok: false, text: "Saved, but we could not double-check with the server. Check your connection and tap Save all marks again." });
+    } else {
+      setSaveAllMsg({ ok: true, text: saved > 0 ? `All marks saved and checked (${saved} updated).` : "All marks are saved and up to date." });
+    }
+  }
+
   async function handleScoreBlur(studentId: string, field: "sba" | "exam", raw: string) {
     if (!term || !session || !subjectId) return;
     const key = `${studentId}:${subjectId}`;
@@ -587,6 +670,15 @@ export function CloudAssessmentWorkspace() {
               <div className="d-flex gap-2">
                 <button
                   type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={students.length === 0 || subjects.length === 0 || !editable || savingAll}
+                  onClick={saveAllMarks}
+                >
+                  <i className="bi bi-save me-1" />
+                  {savingAll ? "Saving…" : "Save all marks"}
+                </button>
+                <button
+                  type="button"
                   className="btn btn-success btn-sm"
                   disabled={students.length === 0 || subjects.length === 0 || !editable}
                   onClick={() => setSheetOpen(true)}
@@ -634,7 +726,11 @@ export function CloudAssessmentWorkspace() {
             </div>
           )}
 
-          <div className="actrs-card p-0">
+          {saveAllMsg && (
+            <div className={`alert ${saveAllMsg.ok ? "alert-success" : "alert-danger"} py-2 small`}>{saveAllMsg.text}</div>
+          )}
+
+          <div className="actrs-card p-0" ref={marksRef}>
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0">
                 <thead>
@@ -674,6 +770,8 @@ export function CloudAssessmentWorkspace() {
                               className="form-control form-control-sm"
                               defaultValue={cell.sba ?? ""}
                               key={`${key}:sba:${cell.sba}`}
+                              data-stu={student.id}
+                              data-field="sba"
                               disabled={!editable || !subjectId}
                               onBlur={(e) => handleScoreBlur(student.id, "sba", e.target.value)}
                             />
@@ -686,6 +784,8 @@ export function CloudAssessmentWorkspace() {
                               className="form-control form-control-sm"
                               defaultValue={cell.exam ?? ""}
                               key={`${key}:exam:${cell.exam}`}
+                              data-stu={student.id}
+                              data-field="exam"
                               disabled={!editable || !subjectId}
                               onBlur={(e) => handleScoreBlur(student.id, "exam", e.target.value)}
                             />
@@ -698,6 +798,12 @@ export function CloudAssessmentWorkspace() {
             </div>
           </div>
           {savingKey && <p className="text-muted small mt-2 mb-0">Saving…</p>}
+          {students.length > 0 && editable && (
+            <button type="button" className="btn btn-primary mt-3" disabled={savingAll || !subjectId} onClick={saveAllMarks}>
+              <i className="bi bi-save me-1" />
+              {savingAll ? "Saving…" : "Save all marks"}
+            </button>
+          )}
         </>
       )}
 

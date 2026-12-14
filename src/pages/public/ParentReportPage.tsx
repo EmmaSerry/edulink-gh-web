@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { rest } from "@/lib/supabaseClient";
 import { withVerification } from "@/lib/reportVerify";
 import { parentPay } from "@/lib/parentPay";
+import { withFees } from "@/lib/reportFees";
 import { generatePdfFromPages, sanitizeFileNamePart, downloadBlob } from "@services/cloud/PdfService";
 import { ReportPrintSurface } from "@reporting/ReportPrintSurface";
 import type { ReportSnapshot } from "@reporting/ReportSnapshot.types";
@@ -26,6 +27,7 @@ interface SharedReport {
   snapshot?: ReportSnapshot;
   settings?: Record<string, unknown> | null;
   verify_code?: string;
+  fees?: ReportSnapshot["feeSummary"] | null;
   school_name?: string;
   term_name?: string;
   student_name?: string;
@@ -168,7 +170,7 @@ export function ParentReportPage() {
 
   const settings = useMemo(() => toSettings(data?.settings), [data]);
   const snapshot = useMemo(
-    () => (data?.snapshot ? withVerification(data.snapshot, data.verify_code) : null),
+    () => (data?.snapshot ? withFees(withVerification(data.snapshot, data.verify_code), data.fees) : null),
     [data]
   );
   const onReady = useCallback((els: HTMLElement[]) => setPages(els), []);
