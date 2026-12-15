@@ -48,11 +48,16 @@ class CloudTrainingServiceImpl {
     });
   }
 
+  /** Switches the trial school between Public and Private (Super Admin) so private-school features can be tried. */
+  setPrivate(isPrivate: boolean): Promise<{ isPrivate: boolean; schools: number }> {
+    return rest.rpc<{ isPrivate: boolean; schools: number }>("set_trial_school_private", { p_private: isPrivate });
+  }
+
   /** Whether the given school is the training school - used to look up
    *  the training school's own id/name for the admin screen. */
-  async findTrainingSchool(): Promise<{ id: string; name: string } | null> {
-    const rows = await rest.select<{ id: string; name: string }>("schools", {
-      select: "id,name",
+  async findTrainingSchool(): Promise<{ id: string; name: string; is_private: boolean } | null> {
+    const rows = await rest.select<{ id: string; name: string; is_private: boolean }>("schools", {
+      select: "id,name,is_private",
       filters: { is_training: "eq.true" },
       limit: 1,
     });

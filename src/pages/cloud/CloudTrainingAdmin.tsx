@@ -24,7 +24,9 @@ type ResetState = "idle" | "working" | "done" | "error";
  * below the buttons.
  */
 export function CloudTrainingAdmin() {
-  const [trainingSchool, setTrainingSchool] = useState<{ id: string; name: string } | null | "loading">("loading");
+  const [trainingSchool, setTrainingSchool] = useState<{ id: string; name: string; is_private: boolean } | null | "loading">("loading");
+  const [typeBusy, setTypeBusy] = useState(false);
+  const [typeMsg, setTypeMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [setupState, setSetupState] = useState<SetupState>("idle");
   const [setupError, setSetupError] = useState<string | null>(null);
   const [resetState, setResetState] = useState<ResetState>("idle");
@@ -50,6 +52,35 @@ export function CloudTrainingAdmin() {
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : "Could not set up the training environment.");
       setSetupState("error");
+    }
+  }
+
+  async function handleSwitchType(toPrivate: boolean) {
+    const name = trainingSchool && trainingSchool !== "loading" ? trainingSchool.name : "the trial school";
+    if (
+      !confirm(
+        toPrivate
+          ? `Convert "${name}" to a PRIVATE school? You can switch it back to public with the same button.`
+          : `Switch "${name}" back to a PUBLIC school?`
+      )
+    ) {
+      return;
+    }
+    setTypeBusy(true);
+    setTypeMsg(null);
+    try {
+      await CloudTrainingService.setPrivate(toPrivate);
+      setTypeMsg({
+        ok: true,
+        text: toPrivate
+          ? "Done - the trial school is now a private school. Sign out and back in as its admin to see the private-school portal."
+          : "Done - the trial school is a public school again. Sign out and back in as its admin.",
+      });
+      refresh();
+    } catch (err) {
+      setTypeMsg({ ok: false, text: err instanceof Error ? err.message : "Could not change the school type." });
+    } finally {
+      setTypeBusy(false);
     }
   }
 
@@ -94,6 +125,35 @@ export function CloudTrainingAdmin() {
         <button type="button" className="btn btn-primary btn-sm" disabled={setupState === "working"} onClick={handleSetup}>
           {setupState === "working" ? "Setting up…" : trainingSchool ? "Set up again" : "Set up training environment"}
         </button>
+      </div>
+
+      <div className="actrs-card p-4 mb-4">
+        <h2 className="h6 fw-bold mb-2">Trial school type: public or private</h2>
+        <p className="text-muted small mb-3">
+          Switch the trial school to a private school to try the private-school features (school fees, fees on the report card, private
+          rates), then switch it back when you are done. Nothing else about the school changes, and its pupils, scores and settings are kept.
+        </p>
+        {trainingSchool === "loading" && <p className="text-muted small mb-0">Checking…</p>}
+        {trainingSchool === null && <p className="text-muted small mb-0">Set up the training environment first (step 1).</p>}
+        {trainingSchool && trainingSchool !== "loading" && (
+          <>
+            <p className="small mb-3">
+              "{trainingSchool.name}" is currently a{" "}
+              <span className={`badge ${trainingSchool.is_private ? "bg-primary" : "bg-secondary"}`}>
+                {trainingSchool.is_private ? "PRIVATE school" : "PUBLIC school"}
+              </span>
+            </p>
+            {typeMsg && <div className={`alert ${typeMsg.ok ? "alert-success" : "alert-danger"} py-2 small`}>{typeMsg.text}</div>}
+            <button
+              type="button"
+              className={`btn btn-sm ${trainingSchool.is_private ? "btn-outline-secondary" : "btn-primary"}`}
+              disabled={typeBusy}
+              onClick={() => handleSwitchType(!trainingSchool.is_private)}
+            >
+              {typeBusy ? "Working…" : trainingSchool.is_private ? "Switch back to public school" : "Convert to private school"}
+            </button>
+          </>
+        )}
       </div>
 
       <div className="actrs-card p-4 mb-4">
