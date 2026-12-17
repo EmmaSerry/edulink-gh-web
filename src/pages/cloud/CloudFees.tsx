@@ -133,6 +133,7 @@ export function CloudFees() {
   async function toggleStructure(row: FeeStructureRow) {
     await CloudFeeService.updateStructure(row.id, { is_active: !row.is_active });
     loadStructures();
+    loadOverview();
   }
 
   function startEdit(row: FeeStructureRow) {
@@ -150,6 +151,8 @@ export function CloudFees() {
       await CloudFeeService.updateStructure(id, { name: editName.trim(), amount: Number(editAmount) });
       setEditingId(null);
       loadStructures();
+      loadOverview(); // the invoices were updated with the new amount: refresh the totals too
+      setGenerateMessage("Fee updated. Every learner's invoice for it now uses the new amount.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update this fee.");
     }
@@ -162,6 +165,7 @@ export function CloudFees() {
     try {
       await CloudFeeService.deleteStructure(row.id);
       loadStructures();
+      loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not remove this fee.");
     } finally {
