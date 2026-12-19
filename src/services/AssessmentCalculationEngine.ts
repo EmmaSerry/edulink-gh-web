@@ -56,11 +56,17 @@ export function computeSubjectTotal(sba: number | null, exam: number | null): nu
 /** Grade Band lookup (Module 5) - thresholds always come from the
  *  Phase 1 GradeBand table, never hard-coded here. `bands` should be the
  *  active, global (levelId == null) or level-specific set, pre-sorted by
- *  the caller is not required - this sorts defensively by minScore desc. */
+ *  the caller is not required - this sorts defensively by minScore desc.
+ *
+ *  Bands are whole numbers (e.g. D = 40-53, A.P = 54-67). A learner's OVERALL AVERAGE is a decimal
+ *  (373 / 7 = 53.29), which used to fall in the gap between 53 and 54 and match no band at all, leaving the
+ *  overall grade blank. A band therefore covers everything from its minimum up to (but not including) the
+ *  next whole number above its maximum: 53.29 and 53.99 are still D, 54.0 is A.P. Whole-number subject totals
+ *  behave exactly as before. */
 export function findGradeBand<T extends GradeBandLike>(score: number | null, bands: T[]): T | undefined {
   if (score === null) return undefined;
   const sorted = [...bands].filter((b) => b.isActive).sort((a, b) => b.minScore - a.minScore);
-  return sorted.find((b) => score >= b.minScore && score <= b.maxScore);
+  return sorted.find((b) => score >= b.minScore && score < b.maxScore + 1);
 }
 
 /** Grade bands may be scoped to one specific level or left level-agnostic
