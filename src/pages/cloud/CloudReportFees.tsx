@@ -8,6 +8,7 @@ import {
   type BillingRow,
   type ReportPaymentRow,
 } from "@services/cloud/ReportBillingService";
+import { ReportZipDownload } from "@components/ReportZipDownload";
 import type { TermRow } from "@/types/database";
 
 /** A report-fee Paystack payment started in the last 3 days and not yet confirmed. */
@@ -181,6 +182,8 @@ export function CloudReportFees() {
           </button>
         </div>
       )}
+
+      {term && profile?.school_id && <ReportZipDownload term={term} schoolId={profile.school_id} rows={rows ?? []} price={price} />}
 
       {price <= 0 ? (
         <div className="alert alert-success">Reports are free for your school right now - nothing to pay.</div>
