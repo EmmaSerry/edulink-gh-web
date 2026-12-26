@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { edgeFunctions } from "@/lib/supabaseClient";
 import { CloudSmsService } from "@services/cloud/SmsService";
 import { MockExamService, type MockFull, type MockMessageRow } from "@/services/cloud/MockExamService";
 import type { SmsRecipient } from "@/types/database";
@@ -7,7 +6,7 @@ import { buildLearnerProfile, composeParentMessage } from "@/mock/mockAnalysis";
 import { useMockSnapshots } from "@pages/cloud/mock/useMockSnapshots";
 import { ToneBadge } from "@pages/cloud/mock/MockUi";
 
-type Channel = "sms" | "whatsapp";
+type Channel = "sms";
 
 interface Row {
   candidateId: string;
@@ -24,12 +23,12 @@ interface Row {
 const STATUS_TONE = { accepted: "good", failed: "bad", skipped: "ok" } as const;
 const STATUS_WORD = { accepted: "Handed to provider", failed: "Failed", skipped: "Not sent" } as const;
 
-/** Parent messages: a short, plain result message per learner, sent by SMS or WhatsApp, with an honest log. */
+/** Parent messages: a short, plain result message per learner, sent by SMS, with an honest log. */
 export function MockParents({ data }: { data: MockFull }) {
   const { all, loading, error: snapError } = useMockSnapshots(data);
   const [recips, setRecips] = useState<SmsRecipient[]>([]);
   const [recLoading, setRecLoading] = useState(true);
-  const [channel, setChannel] = useState<Channel>("sms");
+  const channel: Channel = "sms";
   const [note, setNote] = useState("");
   const [includeIncomplete, setIncludeIncomplete] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -106,7 +105,7 @@ export function MockParents({ data }: { data: MockFull }) {
   const send = async () => {
     const targets = rows.filter((r) => selected.has(r.candidateId) && eligible(r));
     if (targets.length === 0) return;
-    if (!window.confirm(`Send ${channel === "sms" ? "an SMS" : "a WhatsApp message"} to the parents of ${targets.length} learner(s)? This uses your message credits.`)) return;
+    if (!window.confirm(`Send an SMS to the parents of ${targets.length} learner(s)? This uses your message credits.`)) return;
     setSending(true);
     setErr("");
     let accepted = 0;
@@ -118,20 +117,9 @@ export function MockParents({ data }: { data: MockFull }) {
       let status: "accepted" | "failed" | "skipped" = "failed";
       let detail = "";
       try {
-        if (channel === "sms") {
-          const res = await CloudSmsService.send({ guardianIds: t.guardianIds, message: t.message, purpose: "mock_result" });
-          status = res.sent > 0 ? "accepted" : "skipped";
-          if (status === "skipped") detail = res.skipped[0]?.reason ?? "Not sent.";
-        } else {
-          const res = await edgeFunctions.invoke<{ results: Array<{ status: "sent" | "failed" | "skipped"; reason?: string }> }>("send-whatsapp", {
-            kind: "custom",
-            items: [{ studentId: t.studentId }],
-            message: t.message,
-          });
-          const r = res.results?.[0];
-          status = r?.status === "sent" ? "accepted" : r?.status === "skipped" ? "skipped" : "failed";
-          detail = r?.reason ?? "";
-        }
+        const res = await CloudSmsService.send({ guardianIds: t.guardianIds, message: t.message, purpose: "mock_result" });
+        status = res.sent > 0 ? "accepted" : "skipped";
+        if (status === "skipped") detail = res.skipped[0]?.reason ?? "Not sent.";
       } catch (e) {
         status = "failed";
         detail = e instanceof Error ? e.message : "Could not send.";
@@ -147,7 +135,7 @@ export function MockParents({ data }: { data: MockFull }) {
       else skipped += 1;
       await MockExamService.recordMessage(data.mock.id, t.candidateId, channel, status, t.message, detail || undefined).catch(() => undefined);
     }
-    setProgress(`Done: ${accepted} handed to the ${channel === "sms" ? "SMS" : "WhatsApp"} provider, ${failed} failed, ${skipped} not sent.`);
+    setProgress(`Done: ${accepted} handed to the SMS provider, ${failed} failed, ${skipped} not sent.`);
     setSending(false);
     reloadLog();
   };
@@ -166,10 +154,7 @@ export function MockParents({ data }: { data: MockFull }) {
           <div className="row g-3 align-items-end">
             <div className="col-md-3">
               <label className="form-label small mb-0">Send by</label>
-              <select className="form-select form-select-sm" value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
-                <option value="sms">SMS</option>
-                <option value="whatsapp">WhatsApp</option>
-              </select>
+              <div className="form-control form-control-sm bg-body-tertiary">SMS</div>
             </div>
             <div className="col-md-6">
               <label className="form-label small mb-0">Optional note added to every message (e.g. PTA date)</label>
@@ -185,7 +170,7 @@ export function MockParents({ data }: { data: MockFull }) {
             </div>
           </div>
           <div className="small text-muted mt-2">
-            Each parent receives only their own child's result, in plain words, marked as a school mock (not an official WAEC result). No rank or other learners' marks are included. Parents who opted out, or have no phone number, are skipped. Messages use your SMS / WhatsApp credits (see “SMS & WhatsApp credits”). “Handed to provider” means the message was accepted for sending; it does not prove the parent has read it.
+            Each parent receives only their own child's result, in plain words, marked as a school mock (not an official WAEC result). No rank or other learners' marks are included. Parents who opted out, or have no phone number, are skipped. Messages use your SMS credits (see “SMS credits”). “Handed to provider” means the message was accepted for sending; it does not prove the parent has read it.
           </div>
         </div>
       </div>
@@ -261,7 +246,7 @@ export function MockParents({ data }: { data: MockFull }) {
                   <td>{new Date(m.at).toLocaleString()}</td>
                   <td>{nameOf(m.candidateId)}</td>
                   <td>{m.by ?? "—"}</td>
-                  <td>{m.channel === "sms" ? "SMS" : "WhatsApp"}</td>
+                  <td>{m.channel === "sms" ? "SMS" : "WhatsApp (old)"}</td>
                   <td>
                     <ToneBadge tone={STATUS_TONE[m.status]}>{STATUS_WORD[m.status]}</ToneBadge>
                   </td>

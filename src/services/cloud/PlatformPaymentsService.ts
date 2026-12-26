@@ -1,6 +1,5 @@
 /**
- * Credits (SMS / WhatsApp tokens), online Paystack payments and WhatsApp
- * sending. Amounts and access are decided by the server; this file only
+ * Credits (SMS tokens) and online Paystack payments. Amounts and access are decided by the server; this file only
  * talks to it.
  */
 import { rest, edgeFunctions } from "@/lib/supabaseClient";
@@ -79,22 +78,6 @@ export interface DigestRow {
   email_sent: boolean;
 }
 
-export interface WhatsAppResultRow {
-  studentId: string;
-  name: string;
-  status: "sent" | "failed" | "skipped";
-  reason?: string;
-}
-
-export interface WhatsAppSendResult {
-  sent: number;
-  failed: number;
-  skipped: number;
-  results: WhatsAppResultRow[];
-}
-
-const SESSION_KEY = "edulink-gh-session";
-
 class PlatformPaymentsServiceImpl {
   async pricing(): Promise<MessagingPricing> {
     const rows = await rest.rpc<MessagingPricing[]>("get_messaging_pricing", {});
@@ -130,13 +113,14 @@ class PlatformPaymentsServiceImpl {
     const rows = await rest.rpc<AdminSettings[]>("get_payment_settings", {});
     return rows[0];
   }
+  /** WhatsApp is switched off; its stored price is passed through unchanged. */
   setMessagingPrices(sms: number, whatsapp: number, min: number): Promise<void> {
     return rest.rpc<void>("set_messaging_prices", { p_sms: sms, p_whatsapp: whatsapp, p_min: min });
   }
   setDigestContacts(phone: string, email: string): Promise<void> {
     return rest.rpc<void>("set_digest_contacts", { p_phone: phone, p_email: email });
   }
-  grantTokens(schoolId: string, channel: "sms" | "whatsapp", amount: number, reason: string): Promise<void> {
+  grantTokens(schoolId: string, channel: "sms", amount: number, reason: string): Promise<void> {
     return rest.rpc<void>("admin_grant_tokens", { p_school_id: schoolId, p_channel: channel, p_amount: amount, p_reason: reason });
   }
   onlinePayments(days = 30): Promise<OnlinePaymentRow[]> {
@@ -151,44 +135,12 @@ class PlatformPaymentsServiceImpl {
   sendDigestNow() {
     return edgeFunctions.invoke<{ ok: boolean; body: string; smsSent: boolean; emailSent: boolean; hint?: string }>("weekly-payments-digest", {});
   }
-
-  // ---- WhatsApp ----
-  /** Uploads a report PDF to private storage; returns its path. */
-  async uploadReportPdf(schoolId: string, termId: string, studentId: string, blob: Blob): Promise<string> {
-    // Any REST call first makes sure the stored sign-in is fresh.
-    await rest.rpc("get_messaging_pricing", {});
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) throw new Error("You are not signed in.");
-    const session = JSON.parse(raw) as { access_token: string };
-    const path = `${schoolId}/${termId}/${studentId}.pdf`;
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/report-pdfs/${path}`, {
-      method: "POST",
-      headers: {
-        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-        Authorization: `Bearer ${session.access_token}`,
-        "Content-Type": "application/pdf",
-        "x-upsert": "true",
-      },
-      body: blob,
-    });
-    if (!res.ok) throw new Error("Could not upload the report file.");
-    return path;
-  }
-
-  sendWhatsApp(input: {
-    kind: "report" | "custom";
-    termId?: string;
-    message?: string;
-    items: { studentId: string; pdfPath?: string }[];
-  }) {
-    return edgeFunctions.invoke<WhatsAppSendResult>("send-whatsapp", input);
-  }
 }
 
 export const PlatformPaymentsService = new PlatformPaymentsServiceImpl();
 
 export const KIND_LABEL: Record<string, string> = {
   sms_tokens: "SMS tokens",
-  whatsapp_tokens: "WhatsApp tokens",
+  whatsapp_tokens: "WhatsApp tokens (old)",
   report_fees: "Report fees",
 };

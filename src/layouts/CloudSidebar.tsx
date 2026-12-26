@@ -43,8 +43,6 @@ interface NavItem {
   platformOnly?: boolean;
   /** school_admin and bursar only (report-card fees). */
   reportFeesOnly?: boolean;
-  /** teacher and school_admin (WhatsApp to parents). */
-  whatsappOnly?: boolean;
   /** Only school_admin/bursar - reporting your OWN school's
    *  subscription payment. district_admin/platform_admin have no
    *  single school for this to mean anything. */
@@ -96,7 +94,6 @@ const NAV_ITEMS: NavItem[] = [
 
   // Communication
   { group: "comms", path: "/sms", label: "SMS to parents", icon: "bi-chat-dots" },
-  { group: "comms", path: "/whatsapp", label: "WhatsApp to parents", icon: "bi-whatsapp", whatsappOnly: true },
 
   // District
   { group: "district", path: "/accounts", label: "Accounts", icon: "bi-people-fill", districtOnly: true },
@@ -105,9 +102,10 @@ const NAV_ITEMS: NavItem[] = [
   { group: "district", path: "/district-census", label: "School census", icon: "bi-clipboard-data", censusOnly: true },
 
   // Finance
-  { group: "finance", path: "/fees", label: "Fees", icon: "bi-cash-coin", feesOnly: true },
+  { group: "finance", path: "/fee-collection", label: "Collect fees", icon: "bi-cash-stack", feesOnly: true },
+  { group: "finance", path: "/fees", label: "Fee setup", icon: "bi-sliders", feesOnly: true },
   { group: "finance", path: "/report-fees", label: "Report fees", icon: "bi-receipt", reportFeesOnly: true },
-  { group: "finance", path: "/credits", label: "SMS & WhatsApp credits", icon: "bi-wallet2", reportFeesOnly: true },
+  { group: "finance", path: "/credits", label: "SMS credits", icon: "bi-wallet2", reportFeesOnly: true },
   { group: "finance", path: "/subscription", label: "Subscription", icon: "bi-credit-card", subscriptionOnly: true },
 
   // Learners & staff
@@ -195,8 +193,6 @@ export function CloudSidebar() {
     if (item.mockDistrictOnly) return isDistrictAdmin;
     if (item.districtOnly) return isDistrictAdmin;
     if (item.platformOnly) return isPlatformAdmin;
-    // Locked for everyone except the Super Admin until WhatsApp is fully set up.
-    if (item.whatsappOnly) return profile?.role === "platform_admin";
     if (item.reportFeesOnly) return !!profile && ["school_admin", "bursar"].includes(profile.role);
     if (item.subscriptionOnly) return isSubscriptionSubmitter;
     if (item.reportSampleOnly) return isReportSampleRole;

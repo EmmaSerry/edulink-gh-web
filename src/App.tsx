@@ -41,7 +41,7 @@ import { CloudSendDetails } from "@pages/cloud/CloudSendDetails";
 import { CloudSchoolAccounts } from "@pages/cloud/CloudSchoolAccounts";
 import { CloudCredits } from "@pages/cloud/CloudCredits";
 import { CloudPaymentReturn } from "@pages/cloud/CloudPaymentReturn";
-import { CloudWhatsApp } from "@pages/cloud/CloudWhatsApp";
+import { CloudFeeCollection } from "@pages/cloud/CloudFeeCollection";
 import { CloudMessagingAdmin } from "@pages/cloud/CloudMessagingAdmin";
 import { CloudReportFees } from "@pages/cloud/CloudReportFees";
 import { CloudReportPaymentsAdmin } from "@pages/cloud/CloudReportPaymentsAdmin";
@@ -265,6 +265,14 @@ export default function App() {
             }
           />
           <Route
+            path="/fee-collection"
+            element={
+              <RequireAdmin roles="fees">
+                <CloudFeeCollection />
+              </RequireAdmin>
+            }
+          />
+          <Route
             path="/school-accounts/:schoolId"
             element={
               <RequireAdmin roles="platform">
@@ -289,14 +297,6 @@ export default function App() {
             }
           />
           <Route path="/payment-return" element={<CloudPaymentReturn />} />
-          <Route
-            path="/whatsapp"
-            element={
-              <RequireAdmin roles="platform">
-                <CloudWhatsApp />
-              </RequireAdmin>
-            }
-          />
           <Route
             path="/messaging-admin"
             element={

@@ -23,8 +23,7 @@ export function CloudMessagingAdmin() {
   const [online, setOnline] = useState<OnlinePaymentRow[]>([]);
   const [digests, setDigests] = useState<DigestRow[]>([]);
   const [grantSchool, setGrantSchool] = useState("");
-  const [grantChannel, setGrantChannel] = useState<"sms" | "whatsapp">("sms");
-  const [grantAmount, setGrantAmount] = useState("");
+    const [grantAmount, setGrantAmount] = useState("");
   const [grantReason, setGrantReason] = useState("");
   const [days, setDays] = useState(30);
   const [search, setSearch] = useState("");
@@ -73,7 +72,7 @@ export function CloudMessagingAdmin() {
   return (
     <div>
       <h1 className="h4 mb-1">Messaging &amp; online payments</h1>
-      <p className="text-muted">Prices for SMS and WhatsApp messages, your weekly payment summary, and every Paystack payment.</p>
+      <p className="text-muted">Price of an SMS message, your weekly payment summary, and every Paystack payment.</p>
       {error && <div className="alert alert-danger">{error}</div>}
       {ok && <div className="alert alert-success">{ok}</div>}
 
@@ -83,18 +82,13 @@ export function CloudMessagingAdmin() {
             <h2 className="h6 fw-bold">Price per message</h2>
             <p className="text-muted small">
               Schools buy tokens at these prices (1 token = 1 message). <strong>0 = free</strong>: nothing is deducted.
-              WhatsApp is charged to you by Meta per message - set your WhatsApp price above that cost.
             </p>
             <div className="row g-2">
-              <div className="col-4">
+              <div className="col-6">
                 <label className="form-label small mb-1">SMS (GHS)</label>
                 <input className="form-control" type="number" min="0" step="0.01" value={sms} onChange={(e) => setSms(e.target.value)} />
               </div>
-              <div className="col-4">
-                <label className="form-label small mb-1">WhatsApp (GHS)</label>
-                <input className="form-control" type="number" min="0" step="0.01" value={wa} onChange={(e) => setWa(e.target.value)} />
-              </div>
-              <div className="col-4">
+              <div className="col-6">
                 <label className="form-label small mb-1">Min. purchase</label>
                 <input className="form-control" type="number" min="1" value={min} onChange={(e) => setMin(e.target.value)} />
               </div>
@@ -158,20 +152,13 @@ export function CloudMessagingAdmin() {
       <div className="actrs-card p-3 mb-4">
         <h2 className="h6 fw-bold">Add or remove tokens for a school</h2>
         <div className="row g-2 align-items-end">
-          <div className="col-md-4">
+          <div className="col-md-5">
             <label className="form-label small mb-1">School</label>
             <select className="form-select" value={grantSchool} onChange={(e) => setGrantSchool(e.target.value)}>
               <option value="">Choose...</option>
               {balances.map((b) => (
                 <option key={b.school_id} value={b.school_id}>{b.school_name}</option>
               ))}
-            </select>
-          </div>
-          <div className="col-md-2">
-            <label className="form-label small mb-1">Type</label>
-            <select className="form-select" value={grantChannel} onChange={(e) => setGrantChannel(e.target.value as "sms" | "whatsapp")}>
-              <option value="sms">SMS</option>
-              <option value="whatsapp">WhatsApp</option>
             </select>
           </div>
           <div className="col-md-2">
@@ -188,7 +175,7 @@ export function CloudMessagingAdmin() {
               disabled={!grantSchool || !Number(grantAmount)}
               onClick={() =>
                 run(async () => {
-                  await PlatformPaymentsService.grantTokens(grantSchool, grantChannel, Math.trunc(Number(grantAmount)), grantReason);
+                  await PlatformPaymentsService.grantTokens(grantSchool, "sms", Math.trunc(Number(grantAmount)), grantReason);
                   setGrantAmount("");
                   setGrantReason("");
                 }, "Tokens updated.")
@@ -261,7 +248,6 @@ export function CloudMessagingAdmin() {
               <tr>
                 <th>School</th>
                 <th className="text-end">SMS</th>
-                <th className="text-end">WhatsApp</th>
               </tr>
             </thead>
             <tbody>
@@ -272,7 +258,6 @@ export function CloudMessagingAdmin() {
                     <div className="small text-muted">{b.district_name ?? "-"}</div>
                   </td>
                   <td className="text-end">{b.sms_tokens.toLocaleString()}</td>
-                  <td className="text-end">{b.whatsapp_tokens.toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>

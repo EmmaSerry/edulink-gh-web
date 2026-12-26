@@ -325,9 +325,9 @@ const SCHOOL: Guide = {
       title: "Fees, SMS and subscription",
       intro: "Money and messaging for your school.",
       steps: [
-        "Fees (private schools): set fee structures and record payments.",
+        "Fees (private schools): set fee structures. Collect fees: record payments, print receipts, send SMS receipts and reminders to parents.",
         "SMS to parents: choose one parent or the whole class and send a typed message or a ready-made term report summary.",
-        "SMS & WhatsApp credits: top up the messaging credit.",
+        "SMS credits: top up the messaging credit used for SMS to parents.",
         "Subscription: pay the termly subscription online with Paystack, or report a manual payment for approval. A school that lapses loses access until renewed.",
       ],
     },

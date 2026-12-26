@@ -26,7 +26,7 @@ export function CloudPaymentReturn() {
           setMessage(
             r.kind === "report_fees"
               ? `${r.quantity} report(s) unlocked.`
-              : `${(r.quantity ?? 0).toLocaleString()} ${r.kind === "sms_tokens" ? "SMS" : "WhatsApp"} tokens added to your account.`,
+              : `${(r.quantity ?? 0).toLocaleString()} SMS tokens added to your account.`,
           );
           setState("ok");
         } else if (tries < 3) {

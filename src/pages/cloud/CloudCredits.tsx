@@ -12,13 +12,13 @@ function money(n: number): string {
   return `GHS ${Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** School admin / bursar: buy SMS and WhatsApp tokens with Paystack. Tokens
+/** School admin / bursar: buy SMS tokens with Paystack. Tokens
  *  are credited automatically as soon as Paystack confirms the payment. */
 export function CloudCredits() {
   const [pricing, setPricing] = useState<MessagingPricing | null>(null);
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
-  const [qty, setQty] = useState<Record<string, string>>({ sms_tokens: "100", whatsapp_tokens: "100" });
+  const [qty, setQty] = useState<Record<string, string>>({ sms_tokens: "100" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +27,7 @@ export function CloudCredits() {
       .then(([p, h, l]) => {
         setPricing(p);
         setPurchases(h);
-        setLedger(l);
+        setLedger(l.filter((x) => x.channel === "sms"));
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load."));
   }, []);
@@ -53,14 +53,13 @@ export function CloudCredits() {
   const cards: { kind: PurchaseKind; title: string; price: number; balance: number; blurb: string }[] = pricing
     ? [
         { kind: "sms_tokens", title: "SMS tokens", price: pricing.sms_price, balance: pricing.sms_tokens, blurb: "1 token = 1 SMS message part (160 characters) to a parent." },
-        { kind: "whatsapp_tokens", title: "WhatsApp tokens", price: pricing.whatsapp_price, balance: pricing.whatsapp_tokens, blurb: "1 token = 1 WhatsApp message (report card PDF or notice) to a parent." },
       ]
     : [];
 
   return (
     <div>
-      <h1 className="h4 mb-1">SMS &amp; WhatsApp credits</h1>
-      <p className="text-muted">Buy message tokens with Paystack (mobile money or card). Tokens are added automatically as soon as the payment goes through.</p>
+      <h1 className="h4 mb-1">SMS credits</h1>
+      <p className="text-muted">Buy SMS tokens with Paystack. Use them for fee receipts and reminders, report summaries and other messages to parents. Pay by mobile money or card; tokens are added automatically as soon as the payment goes through.</p>
       {error && <div className="alert alert-danger">{error}</div>}
 
       <div className="row g-3 mb-4">
@@ -69,7 +68,7 @@ export function CloudCredits() {
           const total = n * c.price;
           const min = pricing?.min_purchase ?? 1;
           return (
-            <div className="col-md-6" key={c.kind}>
+            <div className="col-md-6 col-lg-5" key={c.kind}>
               <div className="actrs-card p-3 h-100">
                 <div className="d-flex justify-content-between align-items-start">
                   <h2 className="h6 fw-bold mb-1">{c.title}</h2>
@@ -141,7 +140,7 @@ export function CloudCredits() {
                 {ledger.map((l) => (
                   <tr key={l.id}>
                     <td className="small">{new Date(l.created_at).toLocaleString()}</td>
-                    <td>{l.channel === "sms" ? "SMS" : "WhatsApp"}</td>
+                    <td>SMS</td>
                     <td className={`text-end fw-semibold ${l.delta > 0 ? "text-success" : "text-danger"}`}>{l.delta > 0 ? `+${l.delta}` : l.delta}</td>
                     <td className="small text-muted">{l.reason}</td>
                     <td className="text-end small">{l.balance_after ?? ""}</td>
