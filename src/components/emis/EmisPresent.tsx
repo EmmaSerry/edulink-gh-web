@@ -69,7 +69,7 @@ export function EmisPresent({ views, staff, district, period, onClose }: Props) 
   const totPost = LEVELS.reduce((s, l) => s + need[l.key].post, 0);
   const totShort = LEVELS.reduce((s, l) => s + need[l.key].short, 0);
   const rooms = { kg: all.rooms.kg, pri: all.rooms.pri, jhs: all.rooms.jhs };
-  const roomsRows = (["kg", "pri", "jhs"] as Level[]).map((l) => ({ l, rooms: rooms[l], learners: lvLearn(all, l) }));
+  const roomsRows = (["kg", "pri", "jhs"] as ("kg" | "pri" | "jhs")[]).map((l) => ({ l, rooms: rooms[l], learners: lvLearn(all, l) }));
   const withIncident = sent.filter((v) => ["ind1", "ind2", "ind3", "ind4"].some((k) => (v.ret!.x?.[k] ?? "").trim() !== ""));
 
   const slides: { key: string; node: ReactNode }[] = [
