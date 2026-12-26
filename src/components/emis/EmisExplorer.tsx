@@ -54,10 +54,10 @@ export function EmisExplorer({ views, staff, schools, period }: { views: SchoolV
 /* ================================================================= SCHOOLS */
 interface SF {
   q: string; circuits: string[]; status: "" | "public" | "private"; ret: "" | "yes" | "no"; levels: string[];
-  gsfp: Tri; email: Tri; emisCode: Tri; ages: Tri; classStaff: Tri;
+  gsfp: Tri; email: Tri; emisCode: Tri; ages: Tri; classStaff: Tri; baseline: Tri;
   minL: string; maxL: string; short: Tri; ptrHigh: Tri; seatGap: Tri; overMin: string; girlsMax: string;
 }
-const SF0: SF = { q: "", circuits: [], status: "", ret: "", levels: [], gsfp: "", email: "", emisCode: "", ages: "", classStaff: "", minL: "", maxL: "", short: "", ptrHigh: "", seatGap: "", overMin: "", girlsMax: "" };
+const SF0: SF = { q: "", circuits: [], status: "", ret: "", levels: [], gsfp: "", email: "", emisCode: "", ages: "", classStaff: "", baseline: "", minL: "", maxL: "", short: "", ptrHigh: "", seatGap: "", overMin: "", girlsMax: "" };
 
 function SchoolExplorer({ views, period }: { views: SchoolView[]; period: string }) {
   const [f, setF] = useState<SF>(SF0);
@@ -81,6 +81,7 @@ function SchoolExplorer({ views, period }: { views: SchoolView[]; period: string
     if (f.levels.length && !f.levels.every((l) => v.levels[l as keyof typeof v.levels])) return false;
     if (!tri(f.gsfp, v.gsfp) || !tri(f.email, v.hasEmail) || !tri(f.emisCode, !!v.ret?.emis_code) || !tri(f.ages, v.hasAges)) return false;
     if (!tri(f.classStaff, !!v.ret && Object.keys(v.ret.n).some((k) => k.startsWith("tp_") || k.startsWith("tn_")))) return false;
+    if (!tri(f.baseline, v.ret?.x?.baseline === "YES")) return false;
     const mn = num(f.minL), mx = num(f.maxL);
     if (mn !== null && learners < mn) return false;
     if (mx !== null && learners > mx) return false;
@@ -136,7 +137,7 @@ function SchoolExplorer({ views, period }: { views: SchoolView[]; period: string
   const presets: [string, Partial<SF>][] = [
     ["Not yet returned", { ret: "no" }], ["Short of teachers", { short: "yes" }], ["Learners per teacher above standard", { ptrHigh: "yes" }],
     ["Learners without seats", { seatGap: "yes" }], ["20% or more above official age", { overMin: "20" }], ["No age form filled", { ret: "yes", ages: "no" }],
-    ["No EMIS code", { ret: "yes", emisCode: "no" }], ["School-feeding schools", { gsfp: "yes" }],
+    ["Baseline, not yet updated by school", { baseline: "yes" }], ["Updated by school", { baseline: "no", ret: "yes" }], ["No EMIS code", { ret: "yes", emisCode: "no" }], ["School-feeding schools", { gsfp: "yes" }],
   ];
 
   return (
@@ -158,6 +159,7 @@ function SchoolExplorer({ views, period }: { views: SchoolView[]; period: string
           <Lbl t="Has school email"><TriSel v={f.email} on={(t) => set("email", t)} /></Lbl>
           <Lbl t="Has EMIS code"><TriSel v={f.emisCode} on={(t) => set("emisCode", t)} /></Lbl>
           <Lbl t="Filled the age form"><TriSel v={f.ages} on={(t) => set("ages", t)} /></Lbl>
+          <Lbl t="Still baseline data (not updated by school)"><TriSel v={f.baseline} on={(t) => set("baseline", t)} /></Lbl>
           <Lbl t="Gave teachers by class"><TriSel v={f.classStaff} on={(t) => set("classStaff", t)} /></Lbl>
           <Lbl t="Number of learners"><Rng a={f.minL} b={f.maxL} setA={(s) => set("minL", s)} setB={(s) => set("maxL", s)} /></Lbl>
           <Lbl t="Short of teachers"><TriSel v={f.short} on={(t) => set("short", t)} /></Lbl>

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { downloadCsv } from "@/lib/csvExport";
 import { EmisService, type EmisLink } from "@services/cloud/EmisService";
 import { AGE_CLASSES, AGE_ROWS, CIRCUITS, CLASSES, LEVELS, OFFICIAL_AGE, STAFF_CLASSES_GRID, ageLabel, ageOn, mask, pct, teachersBy, type EmisSchool, type SchoolReturn, type StaffRow } from "@/lib/emisModel";
-import { DEFAULT_SEATS, ageGrid, agg, buildViews, byCircuit, byStatus, facilities, gpi, ptr, staffStats, type Seats, type SchoolView } from "@/lib/emisStats";
+import { DEFAULT_SEATS, toBaseline, type Baseline, ageGrid, agg, buildViews, byCircuit, byStatus, facilities, gpi, ptr, staffStats, type Seats, type SchoolView } from "@/lib/emisStats";
 import { downloadAgeWorkbook, downloadGsfpWorkbook, downloadRscWorkbook } from "@/lib/emisExports";
 import { EmisExplorer } from "@components/emis/EmisExplorer";
 import { Bar, BarList, CountUp, Kpi, Ring, Section } from "@components/emis/EmisBits";
@@ -23,6 +23,7 @@ export function CloudEmis() {
   const [schools, setSchools] = useState<EmisSchool[]>([]);
   const [returns, setReturns] = useState<SchoolReturn[]>([]);
   const [staff, setStaff] = useState<StaffRow[]>([]);
+  const [baseline, setBaseline] = useState<Baseline | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
@@ -32,8 +33,8 @@ export function CloudEmis() {
     setLoading(true); setError(null);
     try {
       const cur = p ?? (await EmisService.period());
-      const [sc, rt, st, ps] = await Promise.all([EmisService.schools(), EmisService.returns(cur), EmisService.staff(cur), EmisService.periods()]);
-      setPeriod(cur); setSchools(sc); setReturns(rt); setStaff(st);
+      const [sc, rt, st, ps, bl] = await Promise.all([EmisService.schools(), EmisService.returns(cur), EmisService.staff(cur), EmisService.periods(), EmisService.baseline(cur)]);
+      setPeriod(cur); setSchools(sc); setReturns(rt); setStaff(st); setBaseline(bl.length ? toBaseline(bl) : undefined);
       setPeriods(Array.from(new Set([cur, ...ps])).sort().reverse());
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load the EMIS data. Has RUN_1_emis.sql been run?"); }
     finally { setLoading(false); }
@@ -76,9 +77,9 @@ export function CloudEmis() {
       {tab === "facilities" && <Furniture views={views} />}
       {tab === "schools" && <SchoolReturns views={views} reload={() => load(period)} period={period} />}
       {tab === "staff" && <StaffTab staff={staff} schools={schools} reload={() => load(period)} period={period} />}
-      {tab === "reports" && <Reports views={views} staff={staff} period={period} />}
+      {tab === "reports" && <Reports views={views} staff={staff} period={period} baseline={baseline} />}
       {tab === "links" && <Links schools={schools} period={period} reload={(p) => load(p)} />}
-      {present && <EmisPresent views={views} staff={staff} district="Wassa Amenfi Central" period={period} onClose={() => setPresent(false)} />}
+      {present && <EmisPresent views={views} staff={staff} baseline={baseline} district="Wassa Amenfi Central" period={period} onClose={() => setPresent(false)} />}
     </div>
   );
 }
@@ -109,6 +110,11 @@ function Overview({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) 
         </div>
       </div>
 
+      {sent.some((v) => v.ret!.x?.baseline === "YES") && (
+        <div className="alert alert-info py-2 small emis-in">
+          <b>{sent.filter((v) => v.ret!.x?.baseline === "YES").length}</b> of the {sent.length} returns are still the <b>baseline data</b> loaded from the district's RSC and GSFP files. <b>{sent.filter((v) => v.ret!.x?.baseline !== "YES").length}</b> have been confirmed or updated by the schools themselves.
+        </div>
+      )}
       <div className="row g-3 mb-3">
         {[
           { t: "Returns received", v: pct(sent.length, views.length), c: "#4ade80", s: `${sent.length} of ${views.length} schools` },
@@ -335,7 +341,7 @@ function SchoolReturns({ views, reload, period }: { views: SchoolView[]; reload:
           <Fragment key={v.school.id}>
             <tr role="button" style={{ cursor: "pointer" }} onClick={() => setOpen(open === v.school.id ? null : v.school.id)}>
               <td className="fw-semibold">{v.school.name}</td><td>{v.circuit}</td><td>{v.ret!.head_name}<div className="small text-muted">{v.ret!.head_phone}</div></td>
-              <td className="text-end">{n0(v.total)}</td><td className="text-end">{v.teachersAll}</td><td className="small">{when(v.ret!.updated_at)}{v.ret!.update_count > 0 && <span className="text-muted"> · edited {v.ret!.update_count}×</span>}</td>
+              <td className="text-end">{n0(v.total)}</td><td className="text-end">{v.teachersAll}</td><td className="small">{v.ret!.x?.baseline === "YES" && v.ret!.update_count === 0 ? <span className="badge text-bg-secondary">Baseline - not yet updated by school</span> : when(v.ret!.updated_at)}{v.ret!.update_count > 0 && <span className="text-muted"> · edited {v.ret!.update_count}×</span>}</td>
               <td className="text-end"><button className="btn btn-outline-danger btn-sm" disabled={busy} onClick={(e) => { e.stopPropagation(); void del(v); }}>Reset</button></td>
             </tr>
             {open === v.school.id && (
@@ -417,6 +423,7 @@ function Links({ schools, period, reload }: { schools: EmisSchool[]; period: str
   const [msg, setMsg] = useState<string | null>(null);
   const [newPeriod, setNewPeriod] = useState(""); const [name, setName] = useState(""); const [status, setStatus] = useState<"public" | "private">("public");
   const [filter, setFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "public" | "private">("");
   const origin = window.location.origin;
   const loadLinks = useCallback(async () => {
     try { const [a, b] = await Promise.all([EmisService.link("school"), EmisService.link("teacher")]); setLinks({ school: a, teacher: b }); }
@@ -461,12 +468,21 @@ function Links({ schools, period, reload }: { schools: EmisSchool[]; period: str
           <select className="form-select" style={{ maxWidth: 130 }} value={status} onChange={(e) => setStatus(e.target.value as "public" | "private")}><option value="public">Public</option><option value="private">Private</option></select>
           <button className="btn btn-outline-primary" disabled={!name.trim()} onClick={async () => { try { await EmisService.addSchool(name, status); setName(""); reload(); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed."); } }}>Add school</button>
         </div>
-        <input className="form-control form-control-sm mb-2" style={{ maxWidth: 260 }} placeholder="Filter the list…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className="d-flex gap-2 flex-wrap mb-2">
+          <input className="form-control form-control-sm" style={{ maxWidth: 260 }} placeholder="Filter the list…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          {([["", "All"], ["public", "Public"], ["private", "Private"]] as const).map(([k, l]) => (
+            <button key={k} type="button" className={`btn btn-sm ${statusFilter === k ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => setStatusFilter(k)}>{l} ({schools.filter((x) => x.active !== false && (!k || x.status === k)).length})</button>
+          ))}
+        </div>
         <div style={{ maxHeight: 320, overflow: "auto" }}>
-          {schools.filter((s) => s.name.toLowerCase().includes(filter.toLowerCase())).map((s) => (
+          {schools.filter((s) => s.name.toLowerCase().includes(filter.toLowerCase()) && (!statusFilter || s.status === statusFilter)).map((s) => (
             <label key={s.id} className="d-flex align-items-center gap-2 small py-1">
               <input type="checkbox" className="form-check-input mt-0" checked={s.active !== false} onChange={async (e) => { try { await EmisService.setSchoolActive(s.id, e.target.checked); reload(); } catch (er) { setMsg(er instanceof Error ? er.message : "Failed."); } }} />
-              {s.name} <span className="text-muted">({s.status})</span>
+              <span className="flex-grow-1">{s.name}</span>
+              <select className="form-select form-select-sm" style={{ width: 100 }} value={s.status} onClick={(e) => e.stopPropagation()}
+                onChange={async (e) => { try { await EmisService.setSchoolStatus(s.id, e.target.value as "public" | "private"); reload(); } catch (er) { setMsg(er instanceof Error ? er.message : "Failed."); } }}>
+                <option value="public">Public</option><option value="private">Private</option>
+              </select>
             </label>
           ))}
         </div>
@@ -477,7 +493,7 @@ function Links({ schools, period, reload }: { schools: EmisSchool[]; period: str
 }
 
 /* ================================================================= REPORTS & EXPORTS */
-function Reports({ views, staff, period }: { views: SchoolView[]; staff: StaffRow[]; period: string }) {
+function Reports({ views, staff, period, baseline }: { views: SchoolView[]; staff: StaffRow[]; period: string; baseline?: Baseline }) {
   const [status, setStatus] = useState<"all" | "public" | "private">("all");
   const [busy, setBusy] = useState("");
   const DISTRICT = "Wassa Amenfi Central";
@@ -487,7 +503,7 @@ function Reports({ views, staff, period }: { views: SchoolView[]; staff: StaffRo
   const heads = sent.filter((v) => staff.some((s) => s.school_id === v.school.id && s.type_of_teacher === "HEADTEACHER")).length;
   const noClassStaff = sent.filter((v) => v.ret && !Object.keys(v.ret.n).some((k) => k.startsWith("tp_") || k.startsWith("tn_"))).length;
   const run = (name: string, fn: () => void) => { setBusy(name); try { fn(); } catch (e) { alert(e instanceof Error ? e.message : "Could not make the file."); } finally { window.setTimeout(() => setBusy(""), 600); } };
-  const opts = { views, staff, district: DISTRICT, period, status };
+  const opts = { views, staff, district: DISTRICT, period, status, baseline };
   const card = (title: string, desc: string, btn: string, key: string, act: () => void, warn: string[]) => (
     <div className="col-lg-6"><div className="actrs-card p-3 h-100 emis-in">
       <h2 className="h6">{title}</h2>

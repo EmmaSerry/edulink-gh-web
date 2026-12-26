@@ -5,8 +5,8 @@
  * Built from the school returns and staff records; formulas (totals) are live in Excel.
  */
 import { downloadBook, Sheet, colName, type St } from "@components/census/xlsxBook";
-import { AGE_CLASSES, AGE_ROWS, LEVELS, OFFICE_ROWS, OFFICIAL_AGE, RSC_RANKS, ageKey, ageLabel, officeRowIndex, rscRankIndex, type Level, type StaffRow } from "./emisModel";
-import type { SchoolView } from "./emisStats";
+import { AGE_CLASSES, AGE_ROWS, LEVELS, OFFICE_ROWS, OFFICIAL_AGE, RSC_RANKS, ageKey, ageLabel, officeRowIndex, type Level, type StaffRow } from "./emisModel";
+import { officeIsBaseline, schoolRankCounts, type Baseline, type SchoolView } from "./emisStats";
 
 const BLACK = "#000000";
 const H: St = { b: true, fill: "#DDEBF7", h: "center", v: "center", wrap: true, border: BLACK, sz: 10 };
@@ -27,7 +27,7 @@ const yearsSince = (iso: string | null | undefined): number | "" => {
 };
 const sortViews = (v: SchoolView[]) => [...v].sort((a, b) => a.circuit.localeCompare(b.circuit) || a.school.name.localeCompare(b.school.name));
 
-export interface ExportOpts { views: SchoolView[]; staff: StaffRow[]; district: string; period: string; status: "all" | "public" | "private" }
+export interface ExportOpts { views: SchoolView[]; staff: StaffRow[]; district: string; period: string; status: "all" | "public" | "private"; baseline?: Baseline }
 
 function schoolsFor(o: ExportOpts, need: (v: SchoolView) => boolean) {
   return sortViews(o.views.filter((v) => v.ret && (o.status === "all" || v.status === o.status) && need(v)));
@@ -149,7 +149,7 @@ export function downloadRscWorkbook(o: ExportOpts) {
     sheets.push(sh);
   }
 
-  /* 6 ---- SCHOOL STAFF BY RANK (from staff records) */
+  /* 6 ---- SCHOOL STAFF BY RANK (baseline figures until a school's own teachers send records) */
   {
     const sh = new Sheet("SCHOOL STAFF BY RANK");
     sh.widths = [6, 24, 40, ...Array(32).fill(7)];
@@ -157,14 +157,7 @@ export function downloadRscWorkbook(o: ExportOpts) {
     head(sh, 2, 1, "S/N", 4, 1); head(sh, 2, 2, "METRO./MUN./DISTRICTS", 4, 2); head(sh, 2, 3, "NAME OF SCHOOL", 4, 3); head(sh, 2, 4, "RANK", 2, 35);
     RSC_RANKS.forEach((rk, i) => { head(sh, 3, 4 + i * 2, rk, 3, 5 + i * 2); sh.set(4, 4 + i * 2, { v: "M", s: H }); sh.set(4, 5 + i * 2, { v: "F", s: H }); });
     sh.heights.set(3, 44);
-    const by = new Map<string, number[]>();
-    o.staff.forEach((s) => {
-      if (!s.school_id || s.level_taught === "DEO") return;
-      const a = by.get(s.school_id) ?? Array(32).fill(0);
-      const i = rscRankIndex(s.current_rank, s.professional_status === "PROFESSIONAL");
-      a[i * 2 + (s.sex === "MALE" ? 0 : 1)]++;
-      by.set(s.school_id, a);
-    });
+    const by = schoolRankCounts(o.staff, o.baseline);
     schools.forEach((v, i) => {
       const r = 5 + i; const a = by.get(v.school.id) ?? Array(32).fill(0);
       sh.set(r, 1, { v: i + 1, s: DC }); sh.set(r, 2, { v: DIST, s: D }); sh.set(r, 3, { v: v.school.name, s: D });
@@ -214,10 +207,14 @@ export function downloadRscWorkbook(o: ExportOpts) {
     const cnt = OFFICE_ROWS.map(() => [0, 0]);
     let unmatched = 0;
     const director = o.staff.find((s) => s.level_taught === "DEO" && /DIRECTOR/.test(s.current_rank ?? "") && !/DEPUTY|ASSISTANT/.test(s.current_rank ?? ""));
-    o.staff.filter((s) => s.level_taught === "DEO" && s !== director).forEach((s) => {
-      const i = officeRowIndex(s.current_rank, s.professional_status === "PROFESSIONAL");
-      if (i < 0) unmatched++; else cnt[i][s.sex === "MALE" ? 0 : 1]++;
-    });
+    if (o.baseline && officeIsBaseline(o.staff.filter((s) => s !== director))) {
+      OFFICE_ROWS.forEach((row, i) => { const b = o.baseline!.office[row.label]; if (b && !row.header) cnt[i] = [b[0] ?? 0, b[1] ?? 0]; });
+    } else {
+      o.staff.filter((s) => s.level_taught === "DEO" && s !== director).forEach((s) => {
+        const i = officeRowIndex(s.current_rank, s.professional_status === "PROFESSIONAL");
+        if (i < 0) unmatched++; else cnt[i][s.sex === "MALE" ? 0 : 1]++;
+      });
+    }
     OFFICE_ROWS.forEach((row, i) => {
       const r = 3 + i;
       sh.set(r, 2, { v: row.label, s: row.header ? { ...D, b: true, fill: "#F2F2F2" } : D });

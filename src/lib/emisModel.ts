@@ -123,7 +123,7 @@ export interface StaffRow {
   schedule: string | null; ntc_license: string | null; professional_status: string | null; first_appointment: string | null; date_posted: string | null;
   current_rank: string | null; effective_date: string | null; highest_academic: string | null; academic_specialization: string | null;
   highest_professional: string | null; professional_specialization: string | null; additional_responsibility: string | null; contact: string | null;
-  email: string | null; ghana_card: string | null; date_assigned_head: string | null; payslip_grade: string | null; grade_and_point: string | null; reposted: string | null;
+  email: string | null; ghana_card: string | null; date_assigned_head: string | null; baseline?: boolean; payslip_grade: string | null; grade_and_point: string | null; reposted: string | null;
   bank_name: string | null; account_number: string | null; branch: string | null; home_town: string | null; submitted_at: string; updated_at: string; update_count: number;
 }
 
@@ -134,7 +134,7 @@ export const STAFF_LEVELS = ["KG", "PRIMARY", "JHS", "SHS", "DEO"];
 export const STAFF_CLASSES = ["KG 1", "KG 2", "P 1", "P2", "P3", "P4", "P5", "P6"];
 export const PROF_STATUS = ["PROFESSIONAL", "NON-PROFESSIONAL"];
 export const RANKS_SCHOOL_NOTE = "";
-export const RANKS = ["CRAFT INSTRUCTOR", "DEPUTY DIRECTOR", "DIRECTOR II", "ASSISTANT DIRECTOR I", "ASSISTANT DIRECTOE II", "PRINCIPAL SUPERINTENDANT", "PRINCIPAL TECH INSTRUCTOR", "PUPIL TEACHER", "SENIOR CRAFT INSTRUCTOR", "SENIOR SUPERVISOR INSTRUCTOR", "SENIOR SUPT I", "SENIOR SUPT II", "SENIOR TECHNICAL INSTRUCTOR", "SUPERINTENDANT I", "SUPERINTENDANT II", "SUPERVISOR INSTRUCTOR", "TECHNICAL INSTRUCTOR", "TRAINEE TEACHER", "LABORER", "NIGHT WATCHMAN", "DEPUTY CHIEF ACCOUNTANT", "CHIEF ACCOUNTANT I", "CHIEF ACCOUNTANT II", "PRINCIPAL ACCOUNTANT", "CLEANER"];
+export const RANKS = ["CRAFT INSTRUCTOR", "DEPUTY DIRECTOR", "DIRECTOR II", "ASSISTANT DIRECTOR I", "ASSISTANT DIRECTOR II", "PRINCIPAL SUPERINTENDANT", "PRINCIPAL TECH INSTRUCTOR", "PUPIL TEACHER", "SENIOR CRAFT INSTRUCTOR", "SENIOR SUPERVISOR INSTRUCTOR", "SENIOR SUPT I", "SENIOR SUPT II", "SENIOR TECHNICAL INSTRUCTOR", "SUPERINTENDANT I", "SUPERINTENDANT II", "SUPERVISOR INSTRUCTOR", "TECHNICAL INSTRUCTOR", "TRAINEE TEACHER", "LABORER", "NIGHT WATCHMAN", "DEPUTY CHIEF ACCOUNTANT", "CHIEF ACCOUNTANT I", "CHIEF ACCOUNTANT II", "PRINCIPAL ACCOUNTANT", "CLEANER"];
 export const ACADEMIC = ["MSLC", "BECE", "GCE O' LEVEL", "WASSCE/SSSCE", "DIPLOMA", "DEGREE", "POST GRADUATE CERTIFICATE", "POST GRADUATE DIPLOMA", "MASTERS DEGREE", "PHD", "TECHNICIAN", "HND", "OTHERS"];
 export const PROFESSIONAL = ["CERT 'A", "DIPLOMA", "DEGREE", "POST GRADUATE CERT", "POST GRADUATE DIPLOMA", "MASTERS DEGREE", "PHD", "OTHERS"];
 

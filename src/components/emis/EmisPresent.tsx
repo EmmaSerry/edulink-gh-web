@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CountUp, Ring } from "./EmisBits";
 import { LEVELS, NATIONAL_PTR, pct, type Level, type StaffRow } from "@/lib/emisModel";
-import { agg, gpi, needSummary, ptr, rankProfile, type Agg, type SchoolView } from "@/lib/emisStats";
+import { agg, gpi, needSummary, officeIsBaseline, ptr, rankProfile, type Agg, type Baseline, type SchoolView } from "@/lib/emisStats";
 
 const n0 = (x: number) => x.toLocaleString();
 const LBL: Record<Level, string> = { kg: "Kindergarten", pri: "Primary", jhs: "Junior High", shs: "Senior High" };
@@ -19,16 +19,18 @@ function Row({ cells, i, tot }: { cells: ReactNode[]; i: number; tot?: boolean }
   return <tr className={tot ? "tot" : ""}>{cells.map((c, k) => <td key={k} style={{ ["--i" as string]: i }}>{c}</td>)}</tr>;
 }
 
-interface Props { views: SchoolView[]; staff: StaffRow[]; district: string; period: string; onClose: () => void }
+interface Props { views: SchoolView[]; staff: StaffRow[]; district: string; period: string; onClose: () => void; baseline?: Baseline }
 
-export function EmisPresent({ views, staff, district, period, onClose }: Props) {
+export function EmisPresent({ views, staff, district, period, onClose, baseline }: Props) {
   const sent = useMemo(() => views.filter((v) => v.ret), [views]);
   const pub = useMemo(() => agg(views.filter((v) => v.status === "public")), [views]);
   const priv = useMemo(() => agg(views.filter((v) => v.status === "private")), [views]);
   const all = useMemo(() => agg(views), [views]);
   const need = useMemo(() => needSummary(views), [views]);
-  const ranks = useMemo(() => rankProfile(staff).filter((r) => r.m + r.f > 0), [staff]);
-  const office = staff.filter((s) => s.level_taught === "DEO");
+  const ranks = useMemo(() => rankProfile(staff, baseline).filter((r) => r.m + r.f > 0), [staff, baseline]);
+  const officeLive = staff.filter((s) => s.level_taught === "DEO");
+  const officeBase = baseline && officeIsBaseline(staff) ? (Object.values(baseline.office) as [number, number][]).reduce((a: number[], x) => [a[0] + (x[0] ?? 0), a[1] + (x[1] ?? 0)], [0, 0]) : null;
+  const office = { m: officeBase ? officeBase[0] : officeLive.filter((s) => s.sex === "MALE").length, f: officeBase ? officeBase[1] : officeLive.filter((s) => s.sex === "FEMALE").length };
   const pupilTeachers = staff.filter((s) => (s.current_rank ?? "").toUpperCase().includes("PUPIL TEACHER")).length;
 
   const lvTeach = (a: Agg, l: Level) => a.levels[l].m + a.levels[l].f;
@@ -107,14 +109,14 @@ export function EmisPresent({ views, staff, district, period, onClose }: Props) 
           <Tile i={0} big={<CountUp value={totT(all)} />} label="Teachers at post" />
           <Tile i={1} big={<CountUp value={all.cta.m + all.cta.f + all.nss.m + all.nss.f} />} label="CTA and NSS support" />
           <Tile i={2} big={<CountUp value={pupilTeachers} />} label="Pupil teachers (staff records)" />
-          <Tile i={3} big={<CountUp value={office.length} />} label="District Education Office staff" />
+          <Tile i={3} big={<CountUp value={office.m + office.f} />} label="District Education Office staff" />
         </div>
         <table><thead><tr><th>Category</th><th>Male</th><th>Female</th><th>Total</th></tr></thead>
           <tbody>
             <Row i={0} cells={["Teaching staff (schools)", n0(LEVELS.reduce((s, l) => s + all.levels[l.key].m, 0)), n0(LEVELS.reduce((s, l) => s + all.levels[l.key].f, 0)), n0(totT(all))]} />
             <Row i={1} cells={["Community Teaching Assistants", all.cta.m, all.cta.f, all.cta.m + all.cta.f]} />
             <Row i={2} cells={["National Service personnel", all.nss.m, all.nss.f, all.nss.m + all.nss.f]} />
-            <Row i={3} cells={["District Education Office", office.filter((s) => s.sex === "MALE").length, office.filter((s) => s.sex === "FEMALE").length, office.length]} />
+            <Row i={3} cells={["District Education Office", office.m, office.f, office.m + office.f]} />
           </tbody></table>
       </>) },
     { key: "level-rank", node: (

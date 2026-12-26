@@ -225,13 +225,38 @@ export function needSummary(views: SchoolView[]) {
   return t;
 }
 
-/** Staff-record based tables (rank profile, office staff, pupil teachers). */
-export function rankProfile(staff: StaffRow[]) {
-  const rows = RSC_RANKS.map((label) => ({ label, m: 0, f: 0 }));
-  staff.filter((s) => s.level_taught !== "DEO").forEach((s) => {
-    const i = rscRankIndex(s.current_rank, s.professional_status === "PROFESSIONAL");
-    if (s.sex === "MALE") rows[i].m++; else rows[i].f++;
+/** Baseline tables loaded from the district's RSC file: staff by rank per school (32 numbers: M,F for each of the 16 ranks) and the office summary. */
+export interface BaselineRow { kind: "rank" | "office"; school_id: string | null; data: unknown }
+export interface Baseline { rank: Map<string, number[]>; office: Record<string, [number, number]> }
+export function toBaseline(rows: BaselineRow[]): Baseline {
+  const b: Baseline = { rank: new Map(), office: {} };
+  rows.forEach((r) => {
+    if (r.kind === "rank" && r.school_id && Array.isArray(r.data)) b.rank.set(r.school_id, (r.data as unknown[]).map((x) => Number(x) || 0));
+    if (r.kind === "office" && r.data && typeof r.data === "object") b.office = r.data as Record<string, [number, number]>;
   });
+  return b;
+}
+/** Staff by rank for every school. A school that has not had its own teachers send records yet shows the baseline figures. */
+export function schoolRankCounts(staff: StaffRow[], baseline?: Baseline): Map<string, number[]> {
+  const live = new Map<string, number[]>();
+  const fresh = new Set<string>();
+  staff.forEach((s) => {
+    if (!s.school_id || s.level_taught === "DEO") return;
+    const a = live.get(s.school_id) ?? Array(32).fill(0);
+    a[rscRankIndex(s.current_rank, s.professional_status === "PROFESSIONAL") * 2 + (s.sex === "MALE" ? 0 : 1)]++;
+    live.set(s.school_id, a);
+    if (!s.baseline) fresh.add(s.school_id);
+  });
+  const out = new Map<string, number[]>();
+  const ids = new Set<string>([...live.keys(), ...(baseline ? baseline.rank.keys() : [])]);
+  ids.forEach((id) => out.set(id, !fresh.has(id) && baseline?.rank.has(id) ? baseline.rank.get(id)! : live.get(id) ?? Array(32).fill(0)));
+  return out;
+}
+/** Office staff (District Education Office) other than the Director, from records when there are any, else from the baseline. */
+export const officeIsBaseline = (staff: StaffRow[]) => !staff.some((s) => s.level_taught === "DEO" && !s.baseline);
+export function rankProfile(staff: StaffRow[], baseline?: Baseline) {
+  const rows = RSC_RANKS.map((label) => ({ label, m: 0, f: 0 }));
+  schoolRankCounts(staff, baseline).forEach((a) => a.forEach((x, k) => { if (k % 2 === 0) rows[k / 2].m += x; else rows[(k - 1) / 2].f += x; }));
   return rows;
 }
 export const ptrOf = ptr;

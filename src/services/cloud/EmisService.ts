@@ -1,4 +1,5 @@
 import { rest } from "@/lib/supabaseClient";
+import type { BaselineRow } from "@/lib/emisStats";
 import { CIRCUITS, type EmisPublicInfo, type SchoolReturn, type StaffRow, type EmisSchool, type Nums } from "@/lib/emisModel";
 
 export interface EmisLink { token: string; active: boolean }
@@ -21,6 +22,7 @@ class EmisServiceImpl {
   }
   setPeriod(period: string) { return rest.rpc<string>("emis_set_period", { p_period: period }); }
   addSchool(name: string, status: "public" | "private") { return rest.rpc<string>("emis_school_add", { p_name: name, p_status: status }); }
+  setSchoolStatus(id: string, status: "public" | "private") { return rest.rpc<void>("emis_school_set_status", { p_id: id, p_status: status }); }
   setSchoolActive(id: string, active: boolean) { return rest.rpc<void>("emis_school_active", { p_id: id, p_active: active }); }
   remove(kind: "school" | "staff", id: string) { return rest.rpc<void>("emis_delete_record", { p_kind: kind, p_id: id }); }
   async period(): Promise<string> {
@@ -40,6 +42,9 @@ class EmisServiceImpl {
       one({ circuit: `not.in.(${CIRCUITS.map((c) => `"${c}"`).join(",")})` }),
     ]);
     return parts.flat();
+  }
+  baseline(period: string) {
+    return rest.select<BaselineRow>("emis_baseline", { select: "kind,school_id,data", filters: { period: `eq.${period}` }, limit: 1000 }).catch(() => [] as BaselineRow[]);
   }
   async periods(): Promise<string[]> {
     const a = await rest.select<{ period: string }>("emis_school_returns", { select: "period", limit: 1000 });
