@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudSchoolService } from "@services/cloud/SchoolService";
@@ -12,8 +12,10 @@ import {
   type LearnerBalance,
   type ReceiptDetail,
   type ReceiptListRow,
+  type FeeSigner,
 } from "@services/cloud/FeeCollectionService";
 import { downloadCsv } from "@/lib/csvExport";
+import { formatSignatureImage } from "@/lib/signatureImage";
 import { METHOD_LABEL, money, printReceipt, receiptNo, shortDate, type ReceiptSchool } from "@/lib/feeReceipt";
 import type { FeePaymentMethod, SchoolRow, SmsRecipient, StudentFeeSummaryRow, TermRow } from "@/types/database";
 
@@ -80,6 +82,8 @@ export function CloudFeeCollection() {
   const [tab, setTab] = useState<Tab>("pay");
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [signer, setSigner] = useState<FeeSigner | null>(null);
+  const [showSigner, setShowSigner] = useState(false);
 
   useEffect(() => {
     CloudSchoolService.getProfile()
@@ -103,6 +107,7 @@ export function CloudFeeCollection() {
   useEffect(() => {
     if (!schoolId || !school?.is_private) return;
     CloudTermService.getActive(schoolId).then(setTerm).catch(() => setTerm(null));
+    FeeCollectionService.getSigner().then(setSigner).catch(() => setSigner(null));
     refreshPricing();
   }, [schoolId, school?.is_private, refreshPricing]);
 
@@ -115,8 +120,11 @@ export function CloudFeeCollection() {
       phone: school?.telephone ?? null,
       address: school?.physical_address ?? school?.postal_address ?? null,
       termName: term?.term_name ?? null,
+      signerName: signer?.signer_name ?? null,
+      signerTitle: signer?.signer_title ?? null,
+      signature: signer?.signature_data_url ?? null,
     }),
-    [school, term],
+    [school, term, signer],
   );
 
   async function generateFees() {
@@ -169,6 +177,9 @@ export function CloudFeeCollection() {
           <p className="text-muted mb-0">{term.term_name} &middot; take payments, give receipts and remind parents.</p>
         </div>
         <div className="text-end">
+          <button className="btn btn-outline-secondary btn-sm mb-1 me-2" onClick={() => setShowSigner((v) => !v)}>
+            <i className="bi bi-pen me-1" />Receipt signature
+          </button>
           <span className="badge text-bg-light border fs-6 fw-normal">
             <i className="bi bi-chat-dots me-1" />
             {smsFree ? "SMS is free" : `${smsLeft.toLocaleString()} SMS credits`}
@@ -188,6 +199,23 @@ export function CloudFeeCollection() {
           <span>{error}</span>
           <button className="btn-close" onClick={() => setError(null)} aria-label="Close" />
         </div>
+      )}
+
+      {!signer?.signature_data_url && !showSigner && (
+        <div className="alert alert-info py-2 d-flex flex-wrap align-items-center gap-2">
+          <span className="flex-grow-1">Receipts print without a signature until you add the signature of the person who takes the fees.</span>
+          <button className="btn btn-sm btn-outline-primary" onClick={() => setShowSigner(true)}>Add signature</button>
+        </div>
+      )}
+      {showSigner && (
+        <SignerCard
+          signer={signer}
+          onSaved={(sg) => {
+            setSigner(sg);
+            setShowSigner(false);
+          }}
+          onClose={() => setShowSigner(false)}
+        />
       )}
 
       {noFees && (
@@ -262,10 +290,9 @@ function PayTab({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<FeePaymentMethod>("cash");
   const [reference, setReference] = useState("");
-  const [textParent, setTextParent] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState<{ receipt: ReceiptDetail; sms: string | null } | null>(null);
+  const [done, setDone] = useState<{ receipt: ReceiptDetail; sms: string | null; sent: boolean } | null>(null);
   const [sendingSms, setSendingSms] = useState(false);
 
   useEffect(() => {
@@ -314,9 +341,9 @@ function PayTab({
         termId: term.id,
         includeFeesThisTerm: true,
       });
-      return res.sent > 0 ? `SMS receipt sent to ${res.sent} parent${res.sent === 1 ? "" : "s"}.` : res.skipped[0]?.reason ?? "The SMS was not sent.";
+      return res.sent > 0 ? `SMS update sent to ${res.sent} parent${res.sent === 1 ? "" : "s"}.` : res.skipped[0]?.reason ?? "The SMS was not sent.";
     } catch (e) {
-      return `Payment saved, but the SMS was not sent: ${errText(e, "unknown error")}`;
+      return `The SMS was not sent: ${errText(e, "unknown error")}`;
     }
   }
 
@@ -332,9 +359,7 @@ function PayTab({
     try {
       const res = await FeeCollectionService.pay({ studentId: sel.student_id, termId: term.id, amount: n, method, reference });
       const receipt = await FeeCollectionService.receipt(res.receipt_id);
-      let sms: string | null = null;
-      if (textParent && parents.length > 0) sms = await sendReceiptSms(receipt);
-      setDone({ receipt, sms });
+      setDone({ receipt, sms: null, sent: false });
       onChanged();
     } catch (e) {
       setErr(errText(e, "Could not save the payment."));
@@ -345,9 +370,10 @@ function PayTab({
 
   async function sendNow() {
     if (!done) return;
+    if (!canText) return;
     setSendingSms(true);
     const sms = await sendReceiptSms(done.receipt);
-    setDone({ ...done, sms });
+    setDone({ ...done, sms, sent: sms.startsWith("SMS update sent") });
     setSendingSms(false);
     onChanged();
   }
@@ -367,16 +393,34 @@ function PayTab({
         <p className="text-muted">
           {r.balance_now > 0 ? <>Balance remaining: <strong>{money(r.balance_now)}</strong></> : <span className="text-success fw-semibold">Fees fully paid</span>}
         </p>
-        {done.sms && <div className="alert alert-info py-2 d-inline-block">{done.sms}</div>}
+        <div className="border rounded p-3 my-3 mx-auto text-start" style={{ maxWidth: 460 }}>
+          <div className="fw-semibold mb-1"><i className="bi bi-chat-dots me-1" />Tell the parent by SMS?</div>
+          {parents.length === 0 ? (
+            <div className="small text-muted">No parent phone number is on file for this learner, so an SMS cannot be sent.</div>
+          ) : done.sent ? (
+            <div className="small text-success">{done.sms}</div>
+          ) : !smsFree && smsLeft <= 0 ? (
+            <div className="small text-danger">
+              You have no SMS credits, so the SMS cannot be sent. <Link to="/credits">Buy SMS credits</Link>
+            </div>
+          ) : (
+            <>
+              <div className="small text-muted mb-2">
+                To {parents[0].guardian_name ?? "the parent"} ({maskPhone(parents[0].phone)}): payment of {money(r.amount)} received
+                {r.balance_now > 0 ? `, balance ${money(r.balance_now)}` : ", fees fully paid"}.
+                {!smsFree && <> You have {smsLeft.toLocaleString()} SMS credits.</>}
+              </div>
+              {done.sms && <div className="small text-danger mb-2">{done.sms}</div>}
+              <button className="btn btn-outline-primary btn-sm" onClick={sendNow} disabled={sendingSms}>
+                {sendingSms ? "Sending…" : "Yes, send SMS to parent"}
+              </button>
+            </>
+          )}
+        </div>
         <div className="d-flex flex-wrap justify-content-center gap-2 mt-2">
           <button className="btn btn-primary" onClick={() => printReceipt(r, receiptSchool)}>
             <i className="bi bi-printer me-1" />Print receipt
           </button>
-          {canText && !done.sms?.startsWith("SMS receipt sent") && (
-            <button className="btn btn-outline-primary" onClick={sendNow} disabled={sendingSms}>
-              <i className="bi bi-chat-dots me-1" />{sendingSms ? "Sending…" : "Text receipt to parent"}
-            </button>
-          )}
           <button className="btn btn-outline-secondary" onClick={reset}>Next learner</button>
         </div>
       </div>
@@ -445,15 +489,6 @@ function PayTab({
                 <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Mobile money ID, cheque or bank slip number" />
               </div>
             )}
-
-            <div className="form-check mb-3">
-              <input className="form-check-input" type="checkbox" id="textParent" checked={textParent && canText} disabled={!canText} onChange={(e) => setTextParent(e.target.checked)} />
-              <label className="form-check-label" htmlFor="textParent">
-                Text a receipt to the parent
-                {parents.length > 0 ? <span className="text-muted"> ({parents[0].guardian_name ?? "Parent"} {maskPhone(parents[0].phone)})</span> : <span className="text-muted"> (no parent phone number on file)</span>}
-                {parents.length > 0 && !smsFree && smsLeft <= 0 && <span className="text-danger"> - no SMS credits left</span>}
-              </label>
-            </div>
 
             <button className="btn btn-success btn-lg w-100" onClick={save} disabled={saving}>
               {saving ? "Saving…" : `Save payment${Number(amount) > 0 ? ` of ${money(Number(amount))}` : ""}`}
@@ -778,6 +813,81 @@ function ReceiptsTab({ term, receiptSchool }: { term: TermRow; receiptSchool: Re
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Who signs the receipts                                              */
+/* ------------------------------------------------------------------ */
+
+function SignerCard({ signer, onSaved, onClose }: { signer: FeeSigner | null; onSaved: (s: FeeSigner) => void; onClose: () => void }) {
+  const [name, setName] = useState(signer?.signer_name ?? "");
+  const [title, setTitle] = useState(signer?.signer_title ?? "Bursar");
+  const [sig, setSig] = useState<string | null>(signer?.signature_data_url ?? null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      setSig(await formatSignatureImage(f));
+    } catch (ex) {
+      setErr(errText(ex, "Could not read that signature."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await FeeCollectionService.setSigner(name, title, sig);
+      onSaved({ signer_name: name.trim() || null, signer_title: title.trim() || null, signature_data_url: sig });
+    } catch (ex) {
+      setErr(errText(ex, "Could not save."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="actrs-card p-3 mb-3">
+      <div className="d-flex justify-content-between">
+        <h2 className="h6 fw-bold">Who signs the receipts?</h2>
+        <button className="btn-close" onClick={onClose} aria-label="Close" />
+      </div>
+      <p className="text-muted small">
+        Enter the bursar (or whoever takes the fees) and upload a photo or scan of their signature in dark ink on plain paper. It is cleaned up and printed in blue on every receipt.
+      </p>
+      {err && <div className="alert alert-danger py-2">{err}</div>}
+      <input ref={input} type="file" accept="image/*" className="d-none" onChange={pick} />
+      <div className="row g-2 align-items-end">
+        <div className="col-md-4">
+          <label className="form-label small mb-1">Name</label>
+          <input className="form-control" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mrs. Akosua Mensah" />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label small mb-1">Title</label>
+          <input className="form-control" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Bursar" />
+        </div>
+        <div className="col-md-3">
+          <div className="border rounded d-flex align-items-center justify-content-center bg-white" style={{ height: 58 }}>
+            {sig ? <img src={sig} alt="Signature" style={{ maxHeight: 50, maxWidth: "100%" }} /> : <span className="small text-muted">No signature</span>}
+          </div>
+        </div>
+        <div className="col-md-2 d-grid gap-1">
+          <button className="btn btn-outline-secondary btn-sm" onClick={() => input.current?.click()} disabled={busy}>{sig ? "Replace" : "Upload"}</button>
+          {sig && <button className="btn btn-outline-danger btn-sm" onClick={() => setSig(null)} disabled={busy}>Remove</button>}
+        </div>
+      </div>
+      <button className="btn btn-primary mt-3" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save"}</button>
     </div>
   );
 }

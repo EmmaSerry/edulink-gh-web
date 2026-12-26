@@ -121,7 +121,7 @@ export function SettingsClasses() {
 
   // Re-clean every signature saved by the old clean-up (head teacher + all class teachers).
   async function handleCleanAll() {
-    if (!window.confirm("Clean up all saved signatures (head teacher and class teachers)? Already-clean ones are left alone.")) return;
+    if (!window.confirm("Clean up all saved signatures (head teacher and class teachers) and colour them blue? Ones that are already clean and blue are left alone.")) return;
     setCleaning(true);
     setCleanMsg(null);
     setSigError(null);

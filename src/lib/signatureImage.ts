@@ -12,6 +12,8 @@
  *      transparent, the picture is trimmed to the signature and scaled to a small rectangle (max 360 x 120).
  * Returns a transparent PNG data URL.
  */
+/** Every signature is stored in this clean "pen blue" ink. */
+export const SIGNATURE_BLUE: [number, number, number] = [14, 50, 200];
 const MAX_W = 360;
 const MAX_H = 120;
 const WORK = 1000;
@@ -271,9 +273,9 @@ function processImage(img: HTMLImageElement): string {
   const res = extractSignature(data.data, w, h);
   const px = data.data;
   for (let i = 0; i < w * h; i++) {
-    px[i * 4] = res.ink[0];
-    px[i * 4 + 1] = res.ink[1];
-    px[i * 4 + 2] = res.ink[2];
+    px[i * 4] = SIGNATURE_BLUE[0];
+    px[i * 4 + 1] = SIGNATURE_BLUE[1];
+    px[i * 4 + 2] = SIGNATURE_BLUE[2];
     px[i * 4 + 3] = Math.round(res.alpha[i] * 255);
   }
   ctx.putImageData(data, 0, 0);
@@ -326,6 +328,38 @@ export async function cleanSavedSignature(dataUrl: string): Promise<string | nul
   let clear = 0;
   const total = probe.width * probe.height;
   for (let i = 0; i < total; i++) if (d[i * 4 + 3] < 12) clear++;
-  if (clear / total > 0.5) return null; // already a clean transparent signature
+  if (clear / total > 0.5) {
+    // Already clean and transparent: leave it alone only if it is already blue.
+    let blue = 0;
+    let inked = 0;
+    for (let i = 0; i < total; i++) {
+      if (d[i * 4 + 3] > 128) {
+        inked++;
+        if (d[i * 4 + 2] > d[i * 4] + 60) blue++;
+      }
+    }
+    if (inked === 0 || blue / inked > 0.8) return null;
+    return tintSignatureBlue(dataUrl);
+  }
   return processImage(img);
+}
+
+/** Repaints every inked pixel of a transparent signature in the standard blue (keeps its softness). */
+export async function tintSignatureBlue(dataUrl: string): Promise<string> {
+  const img = await loadFromUrl(dataUrl);
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth || img.width;
+  c.height = img.naturalHeight || img.height;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Canvas not supported.");
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const px = data.data;
+  for (let i = 0; i < c.width * c.height; i++) {
+    px[i * 4] = SIGNATURE_BLUE[0];
+    px[i * 4 + 1] = SIGNATURE_BLUE[1];
+    px[i * 4 + 2] = SIGNATURE_BLUE[2];
+  }
+  ctx.putImageData(data, 0, 0);
+  return c.toDataURL("image/png");
 }

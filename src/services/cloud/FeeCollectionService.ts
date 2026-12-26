@@ -69,7 +69,22 @@ export interface PaymentResult {
   balance_after: number;
 }
 
+export interface FeeSigner {
+  signer_name: string | null;
+  signer_title: string | null;
+  signature_data_url: string | null;
+}
+
 class FeeCollectionServiceImpl {
+  async getSigner(): Promise<FeeSigner | null> {
+    const rows = await rest.rpc<FeeSigner[]>("get_fee_signer", {});
+    return rows[0] ?? null;
+  }
+
+  setSigner(name: string, title: string, signature: string | null): Promise<void> {
+    return rest.rpc<void>("set_fee_signer", { p_name: name, p_title: title, p_signature: signature });
+  }
+
   async summary(termId: string): Promise<FeeSummary> {
     const rows = await rest.rpc<FeeSummary[]>("get_fee_collection_summary", { p_term_id: termId });
     return rows[0];
