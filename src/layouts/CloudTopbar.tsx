@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
-import { useThemeMode } from "@contexts/ThemeContext";
+import { ThemeToggle } from "@components/ThemeToggle";
+import { NavSearch } from "@components/NavSearch";
 
 /** Simplified counterpart of the offline app's Topbar - a school/role
  *  indicator plus sign-out, in place of the offline-only global search
@@ -11,7 +12,6 @@ import { useThemeMode } from "@contexts/ThemeContext";
 export function CloudTopbar() {
   const navigate = useNavigate();
   const { profile, signOut } = useCloudAuth();
-  const { mode, toggle } = useThemeMode();
 
   return (
     <header className="actrs-topbar d-flex align-items-center justify-content-between px-4 py-3 gap-3">
@@ -20,13 +20,8 @@ export function CloudTopbar() {
         {profile?.role && <span className="badge actrs-phase-badge ms-2 text-capitalize">{profile.role.replace("_", " ")}</span>}
       </div>
       <div className="d-flex align-items-center gap-2">
-        <button
-          className="btn btn-sm btn-outline-secondary"
-          onClick={toggle}
-          title={mode === "light" ? "Switch to dark mode" : "Switch to light mode"}
-        >
-          <i className={`bi ${mode === "light" ? "bi-moon-stars" : "bi-sun"}`} />
-        </button>
+        <NavSearch />
+        <ThemeToggle />
         <button
           className="btn btn-sm btn-outline-secondary"
           onClick={() => {
