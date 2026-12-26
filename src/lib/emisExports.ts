@@ -5,7 +5,7 @@
  * Built from the school returns and staff records; formulas (totals) are live in Excel.
  */
 import { downloadBook, Sheet, colName, type St } from "@components/census/xlsxBook";
-import { AGE_CLASSES, AGE_ROWS, LEVELS, OFFICE_ROWS, OFFICIAL_AGE, RSC_RANKS, ageKey, ageLabel, officeRowIndex, type Level, type StaffRow } from "./emisModel";
+import { AGE_CLASSES, AGE_ROWS, LEVELS, SHS_AGES, SHS_GRADES, SHS_MOVES, shsAgeKey, shsAgeLabel, OFFICE_ROWS, OFFICIAL_AGE, RSC_RANKS, ageKey, ageLabel, officeRowIndex, type Level, type StaffRow } from "./emisModel";
 import { officeIsBaseline, schoolRankCounts, type Baseline, type SchoolView } from "./emisStats";
 
 const BLACK = "#000000";
@@ -332,6 +332,55 @@ export function downloadAgeWorkbook(o: ExportOpts) {
       r++;
     })));
     sh.freeze = [1, 0];
+    sheets.push(sh);
+  }
+  /* senior high schools: the district SHS census template */
+  const shsSchools = schools.filter((v) => Object.keys(v.ret!.n).some((k) => k.startsWith("sa_")) || v.ret!.x?.shs === "YES");
+  if (shsSchools.length) {
+    const sh = new Sheet("SHS ENROLMENT BY AGE");
+    const sum = (k: string) => shsSchools.reduce((a, v) => a + (v.ret!.n[k] ?? 0), 0);
+    sh.widths = [44, ...Array(8).fill(8)];
+    sh.merge(1, 1, 1, 9, { v: `SENIOR HIGH SCHOOLS - ENROLMENT BY AGE AND SEX - ${o.district.toUpperCase()} - ${o.period} (${shsSchools.length} school(s))`, s: { b: true, sz: 12, h: "left" } });
+    sh.merge(2, 1, 3, 1, { v: "8. Age", s: H });
+    [...SHS_GRADES, { key: "t", label: "Total" }].forEach((g, i) => { sh.merge(2, 2 + i * 2, 2, 3 + i * 2, { v: g.label, s: H }); sh.set(3, 2 + i * 2, { v: "M", s: H }); sh.set(3, 3 + i * 2, { v: "F", s: H }); });
+    SHS_AGES.forEach((a, ri) => {
+      const r = 4 + ri;
+      sh.set(r, 1, { v: shsAgeLabel(a), s: D });
+      SHS_GRADES.forEach((g, i) => { sh.set(r, 2 + i * 2, { v: sum(shsAgeKey(g.key, a, "b")), s: DC }); sh.set(r, 3 + i * 2, { v: sum(shsAgeKey(g.key, a, "g")), s: DC }); });
+      sh.set(r, 8, { f: `B${r}+D${r}+F${r}`, s: TOT }); sh.set(r, 9, { f: `C${r}+E${r}+G${r}`, s: TOT });
+    });
+    let r = 4 + SHS_AGES.length;
+    sh.set(r, 1, { v: "Total", s: TOT });
+    for (let c = 2; c <= 9; c++) sh.set(r, c, { f: `SUM(${colName(c)}4:${colName(c)}${r - 1})`, s: TOT });
+    r += 2;
+    sh.set(r, 1, { v: "8.3 Tracks (Form 1 and 2)", s: H }); ["Day M", "Day F", "Boarding M", "Boarding F"].forEach((l, i) => sh.set(r, 2 + i, { v: l, s: H }));
+    sh.heights.set(r, 30);
+    (["green", "gold"] as const).forEach((t, i) => {
+      sh.set(r + 1 + i, 1, { v: t === "green" ? "Green Track" : "Gold Track", s: D });
+      ["day_b", "day_g", "brd_b", "brd_g"].forEach((k, c) => sh.set(r + 1 + i, 2 + c, { v: sum(`trk_${t}_${k}`), s: DC }));
+    });
+    r += 4;
+    sh.set(r, 1, { v: "8.4 Day and boarding (Forms 1-3)", s: H }); sh.set(r, 2, { v: "M", s: H }); sh.set(r, 3, { v: "F", s: H });
+    sh.set(r + 1, 1, { v: "Day", s: D }); sh.set(r + 1, 2, { v: sum("dayb_b"), s: DC }); sh.set(r + 1, 3, { v: sum("dayb_g"), s: DC });
+    sh.set(r + 2, 1, { v: "Boarding", s: D }); sh.set(r + 2, 2, { v: sum("brd_b"), s: DC }); sh.set(r + 2, 3, { v: sum("brd_g"), s: DC });
+    r += 4;
+    sh.merge(r, 1, r + 1, 1, { v: "9. Students' attendance and movement", s: H });
+    [...SHS_GRADES, { key: "t", label: "Total" }].forEach((g, i) => { sh.merge(r, 2 + i * 2, r, 3 + i * 2, { v: g.label, s: H }); sh.set(r + 1, 2 + i * 2, { v: "M", s: H }); sh.set(r + 1, 3 + i * 2, { v: "F", s: H }); });
+    SHS_MOVES.forEach((m, mi) => {
+      const rr = r + 2 + mi;
+      sh.set(rr, 1, { v: m.label, s: { ...D, wrap: true } });
+      SHS_GRADES.forEach((g, i) => { sh.set(rr, 2 + i * 2, { v: sum(`mv_${m.key}_${g.key}_b`), s: DC }); sh.set(rr, 3 + i * 2, { v: sum(`mv_${m.key}_${g.key}_g`), s: DC }); });
+      sh.set(rr, 8, { f: `B${rr}+D${rr}+F${rr}`, s: TOT }); sh.set(rr, 9, { f: `C${rr}+E${rr}+G${rr}`, s: TOT });
+      sh.heights.set(rr, 30);
+    });
+    r += 2 + SHS_MOVES.length + 1;
+    sh.set(r, 1, { v: "9.4 Girls who got pregnant last year", s: D }); SHS_GRADES.forEach((g, i) => { sh.set(r - 0, 2 + i, { v: sum(`preg_${g.key}`), s: DC }); });
+    sh.set(r + 1, 1, { v: "9.5 Teen mothers who came back to school", s: D }); SHS_GRADES.forEach((g, i) => { sh.set(r + 1, 2 + i, { v: sum(`pregret_${g.key}`), s: DC }); });
+    sh.set(r + 3, 1, { v: "9.7 Teachers", s: H }); sh.set(r + 3, 2, { v: "M", s: H }); sh.set(r + 3, 3, { v: "F", s: H });
+    [["ict_teach", "a. Teaching basic computer skills or computing"], ["ict_use", "b. Using ICT tools to teach"], ["ict_trained", "c. Trained to teach basic computer skills"]].forEach(([k, l], i) => {
+      sh.set(r + 4 + i, 1, { v: l, s: D }); sh.set(r + 4 + i, 2, { v: sum(`${k}_m`), s: DC }); sh.set(r + 4 + i, 3, { v: sum(`${k}_f`), s: DC });
+    });
+    sh.freeze = [3, 1];
     sheets.push(sh);
   }
   downloadBook(`Enrolment-by-age-${o.district.replace(/\s+/g, "-")}-${o.period.replace("/", "-")}.xlsx`, sheets);

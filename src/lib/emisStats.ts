@@ -69,7 +69,7 @@ export function buildViews(schools: EmisSchool[], returns: SchoolReturn[], staff
       if (s.circuit && !staffCircuit.has(s.school_id)) staffCircuit.set(s.school_id, s.circuit);
     }
   });
-  return schools.filter((s) => s.active !== false || byRet.has(s.id)).map((school) => {
+  return schools.filter((s) => !/^DISTRICT EDUCATION OFFICE/i.test(s.name) && (s.active !== false || byRet.has(s.id))).map((school) => {
     const ret = byRet.get(school.id) ?? null;
     const n: Nums = ret?.n ?? {};
     const byLevel = {} as SchoolView["byLevel"];

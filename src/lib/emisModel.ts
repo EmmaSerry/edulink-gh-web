@@ -186,3 +186,22 @@ export function ageClassTotal(n: Nums, cls: string, sex: "b" | "g"): number {
 export const hasAges = (n: Nums) => Object.keys(n).some((k) => k.startsWith("a_"));
 /** The enrolment key for a class on the age form (nursery uses nur_b / nur_g, others use the same key as the enrolment grid). */
 export const enrolOfClass = (n: Nums, cls: string, sex: "b" | "g") => v(n, `${cls}_${sex}`);
+
+/* ===================================================== senior high school (SHS census template) */
+export const SHS_GRADES: { key: string; label: string }[] = [{ key: "s1", label: "SH1" }, { key: "s2", label: "SH2" }, { key: "s3", label: "SH3" }];
+export const SHS_AGES = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+export const shsAgeLabel = (a: number) => (a <= 14 ? "14 years or less" : a >= 23 ? "23 years and above" : `${a} years`);
+export const shsAgeKey = (cls: string, age: number, sex: "b" | "g") => `sa_${cls}_${age}_${sex}`;
+export const SHS_NAME_RE = /\b(SHS|S\.H\.S|SENIOR HIGH|SENIOR SECONDARY|SECONDARY|TVET)\b/i;
+export function shsGradeTotal(n: Record<string, number | string | undefined>, cls: string, sex: "b" | "g"): number {
+  let t = 0;
+  for (const a of SHS_AGES) t += Number(n[shsAgeKey(cls, a, sex)]) || 0;
+  return t;
+}
+export const hasShsAges = (n: Nums) => Object.keys(n).some((k) => k.startsWith("sa_"));
+export const SHS_MOVES: { key: string; label: string }[] = [
+  { key: "tin", label: "Students transferred IN from other schools this school year" },
+  { key: "drop", label: "Students who DROPPED out last year (known drop-outs only)" },
+  { key: "rep", label: "Students REPEATING a grade this year" },
+  { key: "att", label: "Total students' attendance in February" },
+];

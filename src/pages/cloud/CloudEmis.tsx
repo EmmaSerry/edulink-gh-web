@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { downloadCsv } from "@/lib/csvExport";
 import { EmisService, type EmisLink } from "@services/cloud/EmisService";
-import { AGE_CLASSES, AGE_ROWS, CIRCUITS, CLASSES, LEVELS, OFFICIAL_AGE, STAFF_CLASSES_GRID, ageLabel, ageOn, mask, pct, teachersBy, type EmisSchool, type SchoolReturn, type StaffRow } from "@/lib/emisModel";
+import { SHS_AGES, SHS_GRADES, SHS_MOVES, shsAgeKey, shsAgeLabel, AGE_CLASSES, AGE_ROWS, CIRCUITS, CLASSES, LEVELS, OFFICIAL_AGE, STAFF_CLASSES_GRID, ageLabel, ageOn, mask, pct, teachersBy, type EmisSchool, type SchoolReturn, type StaffRow } from "@/lib/emisModel";
 import { DEFAULT_SEATS, toBaseline, type Baseline, ageGrid, agg, buildViews, byCircuit, byStatus, facilities, gpi, ptr, staffStats, type Seats, type SchoolView } from "@/lib/emisStats";
 import { downloadAgeWorkbook, downloadGsfpWorkbook, downloadRscWorkbook } from "@/lib/emisExports";
 import { EmisExplorer } from "@components/emis/EmisExplorer";
@@ -72,7 +72,7 @@ export function CloudEmis() {
 
       {tab === "overview" && <Overview views={views} staff={staff} />}
       {tab === "explore" && <EmisExplorer views={views} staff={staff} schools={schools} period={period} />}
-      {tab === "enrolment" && <><Enrolment views={views} /><AgeProfile views={views} period={period} /></>}
+      {tab === "enrolment" && <><Enrolment views={views} /><AgeProfile views={views} period={period} /><ShsProfile views={views} /></>}
       {tab === "teachers" && <Teachers views={views} staff={staff} />}
       {tab === "facilities" && <Furniture views={views} />}
       {tab === "schools" && <SchoolReturns views={views} reload={() => load(period)} period={period} />}
@@ -524,7 +524,7 @@ function Reports({ views, staff, period, baseline }: { views: SchoolView[]; staf
         {card("RSC Basic Baseline Tool (Excel)", "One workbook with the nine sheets of the RSC baseline tool: Stand-alone schools, School levels, School head, Enrolment by class, Teaching staff by class, School staff by rank, Indiscipline, District Director and Office staff summary. Totals are live Excel formulas.", "Download RSC workbook", "rsc",
           () => downloadRscWorkbook(opts),
           [noEmis ? `${noEmis} school(s) have no EMIS code on their return.` : "", heads < sent.length ? `${sent.length - heads} school(s) have no head-teacher staff record, so their School Head row uses only the name and phone from the school return.` : "", noClassStaff ? `${noClassStaff} school return(s) were sent before the class-by-class teaching staff table existed and show zero teachers by class.` : "", staff.length === 0 ? "No staff records yet: the staff-by-rank, head and office sheets will be empty." : ""])}
-        {card("Enrolment by age and class (Excel)", "The census form's section 9 for the whole district: learners by class, age and sex, with totals, an age profile (below, within and above the official age) and a school-by-school list.",
+        {card("Enrolment by age and class (Excel)", "The census form's section 9 for the whole district: learners by class, age and sex, with totals, an age profile (below, within and above the official age), a school-by-school list, and a sheet for Senior High Schools in the SHS template layout.",
           "Download enrolment by age", "age", () => downloadAgeWorkbook(opts),
           [sent.filter((v) => !v.hasAges).length ? `${sent.filter((v) => !v.hasAges).length} school(s) have not filled the age form yet.` : ""])}
         {card("GSFP - all public KG & primary schools (Excel)", "The Ghana School Feeding Programme data sheet: region, district, school, EMIS code, community and enrolment (KG1 to B6, boys and girls) for every public school with KG or primary, with grand totals.", "Download GSFP sheet", "gsfp",
@@ -576,5 +576,37 @@ function AgeProfile({ views, period }: { views: SchoolView[]; period: string }) 
           </tbody></table></div>
       </Section>
     </>
+  );
+}
+
+/* ================================================================= SENIOR HIGH SCHOOLS */
+function ShsProfile({ views }: { views: SchoolView[] }) {
+  const shs = views.filter((v) => v.ret && (v.ret.x?.shs === "YES" || Object.keys(v.ret.n).some((k) => k.startsWith("sa_"))));
+  if (shs.length === 0) return null;
+  const sum = (k: string) => shs.reduce((a, v) => a + (v.ret!.n[k] ?? 0), 0);
+  const grade = (g: string, sx: "b" | "g") => SHS_AGES.reduce((a, ag) => a + sum(shsAgeKey(g, ag, sx)), 0);
+  const boys = SHS_GRADES.reduce((a, g) => a + grade(g.key, "b"), 0), girls = SHS_GRADES.reduce((a, g) => a + grade(g.key, "g"), 0);
+  const max = Math.max(1, ...SHS_AGES.flatMap((ag) => SHS_GRADES.map((g) => sum(shsAgeKey(g.key, ag, "b")) + sum(shsAgeKey(g.key, ag, "g")))));
+  return (
+    <Section title={`Senior High Schools (${shs.length})`} i={11}>
+      <div className="row g-3 mb-3">
+        <div className="col-6 col-lg-3"><Kpi label="Students" value={n0(boys + girls)} sub={`${n0(boys)} boys · ${n0(girls)} girls`} i={0} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Day / Boarding" value={`${n0(sum("dayb_b") + sum("dayb_g"))} / ${n0(sum("brd_b") + sum("brd_g"))}`} sub="Forms 1 to 3" i={1} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Green / Gold track" value={`${n0(["day_b", "day_g", "brd_b", "brd_g"].reduce((a, k) => a + sum(`trk_green_${k}`), 0))} / ${n0(["day_b", "day_g", "brd_b", "brd_g"].reduce((a, k) => a + sum(`trk_gold_${k}`), 0))}`} sub="Forms 1 and 2" i={2} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Girls who got pregnant" value={SHS_GRADES.reduce((a, g) => a + sum(`preg_${g.key}`), 0)} sub={`${SHS_GRADES.reduce((a, g) => a + sum(`pregret_${g.key}`), 0)} came back`} i={3} /></div>
+      </div>
+      <div className="table-responsive"><table className="table table-sm text-center mb-3" style={{ fontSize: ".85rem" }}>
+        <thead><tr><th className="text-start" rowSpan={2}>Age</th>{SHS_GRADES.map((g) => <th key={g.key} colSpan={2}>{g.label}</th>)}</tr><tr>{SHS_GRADES.map((g) => <Fragment key={g.key}><th>M</th><th>F</th></Fragment>)}</tr></thead>
+        <tbody>
+          {SHS_AGES.map((ag) => (
+            <tr key={ag}><td className="text-start text-nowrap">{shsAgeLabel(ag)}</td>
+              {SHS_GRADES.map((g) => (["b", "g"] as const).map((sx) => { const t = sum(shsAgeKey(g.key, ag, sx)); return <td key={g.key + sx} style={t ? { background: `rgba(139,92,246,${0.12 + 0.5 * (t / max)})`, fontWeight: 600 } : undefined}>{t || ""}</td>; }))}</tr>
+          ))}
+          <tr className="fw-bold"><td className="text-start">Total</td>{SHS_GRADES.map((g) => <Fragment key={g.key}><td>{grade(g.key, "b")}</td><td>{grade(g.key, "g")}</td></Fragment>)}</tr>
+        </tbody></table></div>
+      <div className="table-responsive"><table className="table table-sm mb-0">
+        <thead><tr><th>Attendance and movement</th>{SHS_GRADES.map((g) => <th key={g.key} className="text-end">{g.label}</th>)}<th className="text-end">Total</th></tr></thead>
+        <tbody>{SHS_MOVES.map((m) => { const per = SHS_GRADES.map((g) => sum(`mv_${m.key}_${g.key}_b`) + sum(`mv_${m.key}_${g.key}_g`)); return <tr key={m.key}><td>{m.label}</td>{per.map((x, i) => <td key={i} className="text-end">{n0(x)}</td>)}<td className="text-end fw-semibold">{n0(per.reduce((a, b) => a + b, 0))}</td></tr>; })}</tbody></table></div>
+    </Section>
   );
 }

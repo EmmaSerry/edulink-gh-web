@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { EmisService } from "@services/cloud/EmisService";
-import { AGE_CLASSES, CLASSES, LEVELS, STAFF_CLASSES_GRID, ageClassTotal, ageKey, ageLabel, type EmisPublicInfo, type Level } from "@/lib/emisModel";
+import { AGE_CLASSES, CLASSES, LEVELS, SHS_GRADES, SHS_NAME_RE, STAFF_CLASSES_GRID, ageClassTotal, ageKey, ageLabel, shsGradeTotal, type EmisPublicInfo, type Level } from "@/lib/emisModel";
+import { EmisShsCard } from "@components/emis/EmisShsCard";
 import { EmisShell, Field, NumInput, toInt } from "@components/emis/EmisFormKit";
 
-const X_KEYS = ["community", "gsfp", "ind1", "ind2", "ind3", "ind4", "sol_head", "sol_community", "sol_district"] as const;
+const X_KEYS = ["community", "shs", "gsfp", "ind1", "ind2", "ind3", "ind4", "sol_head", "sol_community", "sol_district"] as const;
 
 /** Public page: a head teacher sends or updates the school's EMIS return.
  *  Reached by the private link /emis/school/<token> from the District Education Office. */
@@ -47,7 +48,7 @@ export function EmisSchoolPage() {
       const r = await EmisService.schoolLookup(token, id);
       const s = info?.schools?.find((q) => q.id === id);
       if (r.exists) { setState("locked"); }
-      else { setT((p) => ({ ...p, status: s?.status ?? "" })); setN({}); setX({}); setState("form"); }
+      else { setT((p) => ({ ...p, status: s?.status ?? "" })); setN({}); setX(SHS_NAME_RE.test(s?.name ?? "") ? { shs: "YES" } : {}); setState("form"); }
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not check this school."); }
     finally { setBusy(false); }
   }
@@ -74,6 +75,7 @@ export function EmisSchoolPage() {
     finally { setBusy(false); }
   }
 
+  const shs = x.shs === "YES";
   const lv = (l: Level, sex: "b" | "g") => CLASSES.filter((c) => c.level === l).reduce((a, c) => a + toInt(n[`${c.key}_${sex}`]), 0);
   const staffTot = useMemo(() => {
     let a = 0;
@@ -86,6 +88,7 @@ export function EmisSchoolPage() {
     try {
       const nums: Record<string, number> = {};
       Object.entries(n).forEach(([k, v]) => { if (v !== "") nums[k] = Number(v); });
+      if (shs) SHS_GRADES.forEach((g) => (["b", "g"] as const).forEach((sx) => { nums[`${g.key}_${sx}`] = shsGradeTotal(n, g.key, sx); }));
       const extra: Record<string, string> = {};
       X_KEYS.forEach((k) => { if (x[k]) extra[k] = x[k]; });
       const r = await EmisService.schoolSave(token, { ...t, school_id: schoolId, n: nums, x: extra, verify_phone: verify });
@@ -155,7 +158,10 @@ export function EmisSchoolPage() {
               </Field>
               <Field label="School EMIS code"><input inputMode="numeric" value={t.emis_code} onChange={(e) => set("emis_code", e.target.value)} /></Field>
               <Field label="Community / location"><input value={x.community ?? ""} onChange={(e) => setx("community", e.target.value)} /></Field>
-              <Field label="Number of streams (classes per grade)"><NumInput label="streams" value={n.streams} onChange={(v) => setNum("streams", v)} /></Field>
+              <Field label="Is this a Senior High School (SHS)?">
+                <select value={shs ? "YES" : "NO"} onChange={(e) => setx("shs", e.target.value === "YES" ? "YES" : "")}><option value="NO">No - basic school</option><option value="YES">Yes - Senior High School</option></select>
+              </Field>
+              {!shs && <Field label="Number of streams (classes per grade)"><NumInput label="streams" value={n.streams} onChange={(v) => setNum("streams", v)} /></Field>}
               <Field label="On the school feeding programme (GSFP)?">
                 <select value={x.gsfp ?? ""} onChange={(e) => setx("gsfp", e.target.value)}>
                   <option value="">Choose…</option><option>YES</option><option>NO</option>
@@ -168,6 +174,7 @@ export function EmisSchoolPage() {
             <p className="em-hint">The head teacher's other details (staff ID, Ghana Card, rank, qualifications) come from the head teacher's own staff record on the teacher link.</p>
           </div>
 
+          {!shs && (<>
           <div className="em-card">
             <h2>Enrolment (number of learners)</h2>
             <p className="em-hint">Leave a class empty if the school does not have it. Totals are worked out for you.</p>
@@ -244,6 +251,9 @@ export function EmisSchoolPage() {
             })()}
           </div>
 
+          </>)}
+          {shs && <EmisShsCard n={n} set={setNum} />}
+
           <div className="em-card">
             <h2>Teaching staff by class</h2>
             <p className="em-hint">Count each teacher once, in the class he or she teaches. For JHS and SHS/TVET give the total for the whole level. "Professional" means professionally trained. Total entered: <b>{staffTot}</b></p>
@@ -251,7 +261,7 @@ export function EmisSchoolPage() {
               <table className="em-tbl">
                 <thead><tr><th>Class</th><th>Professional male</th><th>Professional female</th><th>Non-prof. male</th><th>Non-prof. female</th></tr></thead>
                 <tbody>
-                  {STAFF_CLASSES_GRID.map((c) => (
+                  {STAFF_CLASSES_GRID.filter((c) => !shs || c.level === "shs").map((c) => (
                     <tr key={c.key}>
                       <td>{c.label}</td>
                       {["tp_m", "tp_f", "tn_m", "tn_f"].map((k) => {
@@ -270,8 +280,8 @@ export function EmisSchoolPage() {
             <div className="em-grid" style={{ marginTop: 10 }}>
               {num("cta_m", "Community Teaching Assistants - male")}{num("cta_f", "Community Teaching Assistants - female")}
               {num("nss_m", "National Service personnel - male")}{num("nss_f", "National Service personnel - female")}
-              {num("room_kg", "Classrooms in use - KG")}{num("room_pri", "Classrooms in use - Primary")}{num("room_jhs", "Classrooms in use - JHS")}
-              {num("desk_hex", "Hexagonal desks (KG)")}{num("desk_dual", "Dual desks (Primary)")}{num("desk_mono", "Mono desks (JHS/SHS/TVET)")}
+              {!shs && <>{num("room_kg", "Classrooms in use - KG")}{num("room_pri", "Classrooms in use - Primary")}{num("room_jhs", "Classrooms in use - JHS")}</>}
+              {!shs && <>{num("desk_hex", "Hexagonal desks (KG)")}{num("desk_dual", "Dual desks (Primary)")}</>}{num("desk_mono", "Mono desks (JHS/SHS/TVET)")}
               {num("chairs", "Teachers' chairs")}{num("tables", "Teachers' tables")}
             </div>
           </div>
@@ -288,7 +298,7 @@ export function EmisSchoolPage() {
           </div>
 
           <div className="em-card">
-            <h2>Bank details (public basic schools only)</h2>
+            <h2>Bank details (public schools only)</h2>
             <div className="em-grid" style={{ marginTop: 10 }}>
               <Field label="Bank name"><input value={t.bank_name} onChange={(e) => set("bank_name", e.target.value)} /></Field>
               <Field label="Account number"><input inputMode="numeric" value={t.account_number} onChange={(e) => set("account_number", e.target.value)} /></Field>
