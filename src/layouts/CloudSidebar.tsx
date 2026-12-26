@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudSchoolService } from "@services/cloud/SchoolService";
 import { BrandMark } from "@components/BrandMark";
 import { rest } from "@/lib/supabaseClient";
 import type { UserRole } from "@/types/database";
+import "@styles/sidebar-groups.css";
 
 const SCHOOL_ADMIN_ROLES: UserRole[] = ["school_admin", "district_admin", "platform_admin"];
 const DISTRICT_ADMIN_ROLES: UserRole[] = ["district_admin", "platform_admin"];
@@ -20,6 +21,8 @@ const REPORT_SAMPLE_ROLES: UserRole[] = ["bursar", "school_admin", "district_adm
 const MOCK_ROLES: UserRole[] = ["school_admin", "teacher", "district_admin", "platform_admin"];
 
 interface NavItem {
+  /** Which collapsible menu group this item lives in (see GROUPS below). Items without one stand alone at the top. */
+  group?: GroupKey;
   path: string;
   label: string;
   icon: string;
@@ -63,45 +66,79 @@ interface NavItem {
   censusOnly?: boolean;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { path: "/dashboard", label: "Dashboard", icon: "bi-speedometer2" },
-  { path: "/district", label: "District overview", icon: "bi-diagram-3", districtOnly: true },
-  { path: "/district-census", label: "School census", icon: "bi-clipboard-data", censusOnly: true },
-  { path: "/accounts", label: "Accounts", icon: "bi-people-fill", districtOnly: true },
-  { path: "/students", label: "Students", icon: "bi-people" },
-  { path: "/duplicates", label: "Duplicate learners", icon: "bi-files", adminOnly: true },
-  { path: "/statistics", label: "Statistics", icon: "bi-bar-chart-line" },
-  { path: "/staff", label: "Staff", icon: "bi-person-badge", adminOnly: true },
-  { path: "/credentials", label: "Login credentials", icon: "bi-key", adminOnly: true },
-  { path: "/send-details", label: "Send login details", icon: "bi-send", adminOnly: true },
-  { path: "/attendance", label: "Daily attendance", icon: "bi-calendar-check", attendanceOnly: true },
-  { path: "/attendance/reports", label: "Attendance reports", icon: "bi-graph-up", attendanceReportsOnly: true },
-  { path: "/assessments", label: "Assessment entry", icon: "bi-clipboard-check" },
-  { path: "/report-remarks", label: "Remarks & attendance", icon: "bi-journal-text" },
-  { path: "/reports", label: "Reports", icon: "bi-file-earmark-text" },
-  { path: "/reports/sample", label: "Sample report", icon: "bi-file-earmark-ruled", reportSampleOnly: true },
-  { path: "/mock-exams", label: "Mock Exams", icon: "bi-mortarboard-fill", mockOnly: true },
-  { path: "/mock-exams/district", label: "Mock Exams: district", icon: "bi-graph-up-arrow", mockDistrictOnly: true },
-  { path: "/sms", label: "SMS to parents", icon: "bi-chat-dots" },
-  { path: "/fees", label: "Fees", icon: "bi-cash-coin", feesOnly: true },
-  { path: "/report-fees", label: "Report fees", icon: "bi-receipt", reportFeesOnly: true },
-  { path: "/credits", label: "SMS & WhatsApp credits", icon: "bi-wallet2", reportFeesOnly: true },
-  { path: "/whatsapp", label: "WhatsApp to parents", icon: "bi-whatsapp", whatsappOnly: true },
-  { path: "/subscription", label: "Subscription", icon: "bi-credit-card", subscriptionOnly: true },
-  { path: "/billing", label: "Super Admin", icon: "bi-shield-lock", platformOnly: true },
-  { path: "/inactive-schools", label: "Inactive schools", icon: "bi-building-x", platformOnly: true },
-  { path: "/export-data", label: "Export all data", icon: "bi-cloud-download", platformOnly: true },
-  { path: "/census-fees", label: "Census dashboard", icon: "bi-clipboard-data", platformOnly: true },
-  { path: "/sports-fees", label: "Sports fee accounts", icon: "bi-trophy", platformOnly: true },
-  { path: "/report-payments", label: "Report payments", icon: "bi-cash-stack", platformOnly: true },
-  { path: "/messaging-admin", label: "Messaging & payments", icon: "bi-megaphone", platformOnly: true },
-  { path: "/district-admins", label: "District admins", icon: "bi-person-gear", platformOnly: true },
-  { path: "/independent-schools", label: "Independent schools", icon: "bi-buildings", platformOnly: true },
-  { path: "/photo-sales", label: "Photo editor", icon: "bi-camera", platformOnly: true },
-  { path: "/training", label: "Training environment", icon: "bi-mortarboard", platformOnly: true },
-  { path: "/audit-log", label: "Audit log", icon: "bi-clock-history", adminOnly: true },
-  { path: "/settings", label: "Settings", icon: "bi-gear", adminOnly: true },
+type GroupKey = "assess" | "comms" | "district" | "finance" | "people" | "reports" | "super" | "system";
+
+/** The collapsible menu groups. Groups, and the items inside each, are listed alphabetically on screen. */
+const GROUPS: { key: GroupKey; label: string; icon: string }[] = [
+  { key: "assess", label: "Assessment & attendance", icon: "bi-clipboard-check" },
+  { key: "comms", label: "Communication", icon: "bi-chat-dots" },
+  { key: "district", label: "District", icon: "bi-diagram-3" },
+  { key: "finance", label: "Finance", icon: "bi-cash-coin" },
+  { key: "people", label: "Learners & staff", icon: "bi-people" },
+  { key: "reports", label: "Reports & statistics", icon: "bi-file-earmark-text" },
+  { key: "super", label: "Super Admin", icon: "bi-shield-lock" },
+  { key: "system", label: "System", icon: "bi-gear" },
 ];
+
+const NAV_ITEMS: NavItem[] = [
+  // stands alone at the top
+  { path: "/dashboard", label: "Dashboard", icon: "bi-speedometer2" },
+
+  // Assessment & attendance
+  { group: "assess", path: "/assessments", label: "Assessment entry", icon: "bi-clipboard-check" },
+  { group: "assess", path: "/attendance/reports", label: "Attendance reports", icon: "bi-graph-up", attendanceReportsOnly: true },
+  { group: "assess", path: "/attendance", label: "Daily attendance", icon: "bi-calendar-check", attendanceOnly: true },
+  { group: "assess", path: "/mock-exams", label: "Mock Exams", icon: "bi-mortarboard-fill", mockOnly: true },
+  { group: "assess", path: "/mock-exams/district", label: "Mock Exams: district", icon: "bi-graph-up-arrow", mockDistrictOnly: true },
+  { group: "assess", path: "/report-remarks", label: "Remarks & attendance", icon: "bi-journal-text" },
+
+  // Communication
+  { group: "comms", path: "/sms", label: "SMS to parents", icon: "bi-chat-dots" },
+  { group: "comms", path: "/whatsapp", label: "WhatsApp to parents", icon: "bi-whatsapp", whatsappOnly: true },
+
+  // District
+  { group: "district", path: "/accounts", label: "Accounts", icon: "bi-people-fill", districtOnly: true },
+  { group: "district", path: "/district", label: "District overview", icon: "bi-diagram-3", districtOnly: true },
+  { group: "district", path: "/district-census", label: "School census", icon: "bi-clipboard-data", censusOnly: true },
+
+  // Finance
+  { group: "finance", path: "/fees", label: "Fees", icon: "bi-cash-coin", feesOnly: true },
+  { group: "finance", path: "/report-fees", label: "Report fees", icon: "bi-receipt", reportFeesOnly: true },
+  { group: "finance", path: "/credits", label: "SMS & WhatsApp credits", icon: "bi-wallet2", reportFeesOnly: true },
+  { group: "finance", path: "/subscription", label: "Subscription", icon: "bi-credit-card", subscriptionOnly: true },
+
+  // Learners & staff
+  { group: "people", path: "/duplicates", label: "Duplicate learners", icon: "bi-files", adminOnly: true },
+  { group: "people", path: "/credentials", label: "Login credentials", icon: "bi-key", adminOnly: true },
+  { group: "people", path: "/send-details", label: "Send login details", icon: "bi-send", adminOnly: true },
+  { group: "people", path: "/staff", label: "Staff", icon: "bi-person-badge", adminOnly: true },
+  { group: "people", path: "/students", label: "Students", icon: "bi-people" },
+
+  // Reports & statistics
+  { group: "reports", path: "/reports", label: "Reports", icon: "bi-file-earmark-text" },
+  { group: "reports", path: "/reports/sample", label: "Sample report", icon: "bi-file-earmark-ruled", reportSampleOnly: true },
+  { group: "reports", path: "/statistics", label: "Statistics", icon: "bi-bar-chart-line" },
+
+  // Super Admin
+  { group: "super", path: "/census-fees", label: "Census dashboard", icon: "bi-clipboard-data", platformOnly: true },
+  { group: "super", path: "/district-admins", label: "District admins", icon: "bi-person-gear", platformOnly: true },
+  { group: "super", path: "/export-data", label: "Export all data", icon: "bi-cloud-download", platformOnly: true },
+  { group: "super", path: "/inactive-schools", label: "Inactive schools", icon: "bi-building-x", platformOnly: true },
+  { group: "super", path: "/independent-schools", label: "Independent schools", icon: "bi-buildings", platformOnly: true },
+  { group: "super", path: "/messaging-admin", label: "Messaging & payments", icon: "bi-megaphone", platformOnly: true },
+  { group: "super", path: "/photo-sales", label: "Photo editor", icon: "bi-camera", platformOnly: true },
+  { group: "super", path: "/report-payments", label: "Report payments", icon: "bi-cash-stack", platformOnly: true },
+  { group: "super", path: "/sports-fees", label: "Sports fee accounts", icon: "bi-trophy", platformOnly: true },
+  { group: "super", path: "/billing", label: "Super Admin", icon: "bi-shield-lock", platformOnly: true },
+  { group: "super", path: "/training", label: "Training environment", icon: "bi-mortarboard", platformOnly: true },
+
+  // System
+  { group: "system", path: "/audit-log", label: "Audit log", icon: "bi-clock-history", adminOnly: true },
+  { group: "system", path: "/settings", label: "Settings", icon: "bi-gear", adminOnly: true },
+];
+
+const alpha = (a: NavItem, b: NavItem) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+const OPEN_KEY = "edulink.sidebar.open";
 
 export function CloudSidebar() {
   const { profile } = useCloudAuth();
@@ -166,8 +203,40 @@ export function CloudSidebar() {
     return true;
   });
 
+  // ---- grouping: alphabetical groups, alphabetical items, collapsible ----
+  const location = useLocation();
+  const standalone = items.filter((i) => !i.group).sort(alpha);
+  const groups = GROUPS.filter((g) => items.some((i) => i.group === g.key))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
+    .map((g) => ({ ...g, items: items.filter((i) => i.group === g.key).sort(alpha) }));
+
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(OPEN_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const activeGroup = (() => {
+    const hit = items
+      .filter((i) => i.group && (location.pathname === i.path || location.pathname.startsWith(i.path + "/")))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    return hit?.group;
+  })();
+  // the group holding the page you are on always opens by itself
+  useEffect(() => {
+    if (activeGroup) setOpen((o) => (o[activeGroup] ? o : { ...o, [activeGroup]: true }));
+  }, [activeGroup]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+    } catch {
+      /* private mode: the menu still works, it just forgets its open/closed state */
+    }
+  }, [open]);
+
   return (
-    <aside className="actrs-sidebar d-flex flex-column p-3" style={{ width: 260 }}>
+    <aside className="actrs-sidebar actrs-sidebar-fixed d-flex flex-column p-3" style={{ width: 260 }}>
       <div className="mb-4 px-1 d-flex align-items-center gap-2">
         <BrandMark />
         <div className="lh-sm">
@@ -183,7 +252,7 @@ export function CloudSidebar() {
       </div>
       <nav className="flex-grow-1">
         <ul className="nav nav-pills flex-column">
-          {items.map((item) => (
+          {standalone.map((item) => (
             <li className="nav-item" key={item.path}>
               <NavLink
                 to={item.path}
@@ -195,6 +264,41 @@ export function CloudSidebar() {
               </NavLink>
             </li>
           ))}
+          {groups.map((g) => {
+            const isOpen = !!open[g.key];
+            return (
+              <li className={`nav-group ${isOpen ? "open" : ""} ${activeGroup === g.key ? "has-active" : ""}`} key={g.key}>
+                <button
+                  type="button"
+                  className="nav-group-head"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen((o) => ({ ...o, [g.key]: !o[g.key] }))}
+                >
+                  <i className={`bi ${g.icon}`} />
+                  <span className="flex-grow-1 text-start">{g.label}</span>
+                  <span className="count">{g.items.length}</span>
+                  <i className="bi bi-chevron-down chev" />
+                </button>
+                <div className="nav-group-body" aria-hidden={!isOpen}>
+                  <ul className="nav nav-pills flex-column">
+                    {g.items.map((item) => (
+                      <li className="nav-item" key={item.path}>
+                        <NavLink
+                          to={item.path}
+                          end
+                          tabIndex={isOpen ? 0 : -1}
+                          className={({ isActive }) => `nav-link d-flex align-items-center gap-2 ${isActive ? "active" : ""}`}
+                        >
+                          <i className={`bi ${item.icon}`} />
+                          <span>{item.label}</span>
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </nav>
       <div className="text-white-50 small px-1">EduLink GH &middot; Phase 1</div>
