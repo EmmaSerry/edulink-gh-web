@@ -33,6 +33,9 @@ import { CloudSubscriptionStatus } from "@pages/cloud/CloudSubscriptionStatus";
 import { CloudTrainingAdmin } from "@pages/cloud/CloudTrainingAdmin";
 import { CloudDistrictAdmins } from "@pages/cloud/CloudDistrictAdmins";
 import { CloudPerformance } from "@pages/cloud/CloudPerformance";
+import { EmisSchoolPage } from "@pages/public/EmisSchoolPage";
+import { EmisTeacherPage } from "@pages/public/EmisTeacherPage";
+import { CloudEmis } from "@pages/cloud/CloudEmis";
 import { CloudStatistics } from "@pages/cloud/CloudStatistics";
 import { CloudSendDetails } from "@pages/cloud/CloudSendDetails";
 import { CloudSchoolAccounts } from "@pages/cloud/CloudSchoolAccounts";
@@ -83,6 +86,8 @@ export default function App() {
         <Route path="/guide" element={<PublicGuide />} />
         <Route path="/guide/:role" element={<PublicGuide />} />
         <Route path="/census-submit/:token" element={<CensusSubmitPage />} />
+        <Route path="/emis/school/:token" element={<EmisSchoolPage />} />
+        <Route path="/emis/teacher/:token" element={<EmisTeacherPage />} />
         <Route path="/r/:token" element={<ParentReportPage />} />
         <Route path="/verify/:code" element={<VerifyReportPage />} />
 
@@ -104,6 +109,14 @@ export default function App() {
           <Route path="/dashboard" element={<CloudDashboard />} />
           <Route path="/students" element={<CloudStudents />} />
           <Route path="/performance" element={<CloudPerformance />} />
+          <Route
+            path="/emis"
+            element={
+              <RequireAdmin roles="district">
+                <CloudEmis />
+              </RequireAdmin>
+            }
+          />
           <Route path="/statistics" element={<CloudStatistics />} />
           <Route
             path="/send-details"

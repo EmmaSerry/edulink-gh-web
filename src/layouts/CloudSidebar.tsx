@@ -64,6 +64,7 @@ interface NavItem {
   /** District school census: only shown to a district/platform admin who
    *  actually has census data loaded (the database decides). */
   censusOnly?: boolean;
+  emisOnly?: boolean;
   performanceOnly?: boolean;
 }
 
@@ -99,6 +100,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // District
   { group: "district", path: "/accounts", label: "Accounts", icon: "bi-people-fill", districtOnly: true },
+  { group: "district", path: "/emis", label: "District EMIS", icon: "bi-database-check", emisOnly: true },
   { group: "district", path: "/district", label: "District overview", icon: "bi-diagram-3", districtOnly: true },
   { group: "district", path: "/district-census", label: "School census", icon: "bi-clipboard-data", censusOnly: true },
 
@@ -184,6 +186,7 @@ export function CloudSidebar() {
 
   const items = NAV_ITEMS.filter((item) => {
     if (item.performanceOnly) return !!profile && ["school_admin", "teacher"].includes(profile.role);
+    if (item.emisOnly) return isDistrictAdmin;
     if (item.censusOnly) return isDistrictAdmin && hasCensus;
     if (item.attendanceReportsOnly)
       return !!profile && ["teacher", "school_admin", "district_admin", "platform_admin"].includes(profile.role);

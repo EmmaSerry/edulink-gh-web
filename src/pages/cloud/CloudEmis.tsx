@@ -1,0 +1,424 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { downloadCsv } from "@/lib/csvExport";
+import { EmisService, type EmisLink } from "@services/cloud/EmisService";
+import { CIRCUITS, CLASSES, LEVELS, ageOn, mask, pct, type EmisSchool, type SchoolReturn, type StaffRow } from "@/lib/emisModel";
+import { DEFAULT_SEATS, buildViews, byCircuit, byStatus, facilities, gpi, ptr, staffStats, type Seats, type SchoolView } from "@/lib/emisStats";
+import { Bar, BarList, Kpi, Section } from "@components/emis/EmisBits";
+
+type Tab = "overview" | "enrolment" | "teachers" | "facilities" | "schools" | "staff" | "links";
+const TABS: [Tab, string][] = [
+  ["overview", "Overview"], ["enrolment", "Enrolment"], ["teachers", "Teachers"], ["facilities", "Furniture"],
+  ["schools", "School returns"], ["staff", "Staff records"], ["links", "Links & settings"],
+];
+const n0 = (x: number) => x.toLocaleString();
+const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-GB") : "");
+const when = (s: string) => new Date(s).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+export function CloudEmis() {
+  const [period, setPeriod] = useState("");
+  const [periods, setPeriods] = useState<string[]>([]);
+  const [schools, setSchools] = useState<EmisSchool[]>([]);
+  const [returns, setReturns] = useState<SchoolReturn[]>([]);
+  const [staff, setStaff] = useState<StaffRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("overview");
+
+  const load = useCallback(async (p?: string) => {
+    setLoading(true); setError(null);
+    try {
+      const cur = p ?? (await EmisService.period());
+      const [sc, rt, st, ps] = await Promise.all([EmisService.schools(), EmisService.returns(cur), EmisService.staff(cur), EmisService.periods()]);
+      setPeriod(cur); setSchools(sc); setReturns(rt); setStaff(st);
+      setPeriods(Array.from(new Set([cur, ...ps])).sort().reverse());
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not load the EMIS data. Has RUN_1_emis.sql been run?"); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const views = useMemo(() => buildViews(schools, returns, staff), [schools, returns, staff]);
+
+  return (
+    <div>
+      <div className="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3 no-print">
+        <div>
+          <h1 className="h4 mb-1">District EMIS</h1>
+          <p className="text-muted small mb-0">School returns and staff records sent through the two private links.</p>
+        </div>
+        <div className="d-flex gap-2 align-items-end">
+          <div>
+            <label className="form-label small mb-1">Collection year</label>
+            <select className="form-select" value={period} onChange={(e) => void load(e.target.value)}>
+              {periods.map((p) => <option key={p}>{p}</option>)}
+            </select>
+          </div>
+          <button className="btn btn-outline-secondary" onClick={() => void load(period)} disabled={loading}>{loading ? "Loading…" : "Refresh"}</button>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-danger">{error}</div>}
+
+      <ul className="nav nav-tabs mb-3 no-print flex-nowrap" style={{ overflowX: "auto", overflowY: "hidden" }}>
+        {TABS.map(([k, l]) => (
+          <li className="nav-item" key={k}><button className={`nav-link text-nowrap ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{l}</button></li>
+        ))}
+      </ul>
+
+      {tab === "overview" && <Overview views={views} staff={staff} />}
+      {tab === "enrolment" && <Enrolment views={views} />}
+      {tab === "teachers" && <Teachers views={views} staff={staff} />}
+      {tab === "facilities" && <Furniture views={views} />}
+      {tab === "schools" && <SchoolReturns views={views} reload={() => load(period)} period={period} />}
+      {tab === "staff" && <StaffTab staff={staff} schools={schools} reload={() => load(period)} period={period} />}
+      {tab === "links" && <Links schools={schools} period={period} reload={(p) => load(p)} />}
+    </div>
+  );
+}
+
+/* ================================================================= OVERVIEW */
+function Overview({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) {
+  const sent = views.filter((v) => v.ret);
+  const out = views.filter((v) => !v.ret).sort((a, b) => a.school.name.localeCompare(b.school.name));
+  const boys = sent.reduce((a, v) => a + v.boys, 0), girls = sent.reduce((a, v) => a + v.girls, 0);
+  const teachers = sent.reduce((a, v) => a + v.teachersAll, 0), trained = sent.reduce((a, v) => a + v.trained, 0);
+  const circ = byCircuit(views);
+  const copy = () => navigator.clipboard?.writeText(out.map((v) => `${v.school.name} (${v.school.status})`).join("\n"));
+  return (
+    <>
+      <div className="row g-3 mb-3">
+        <div className="col-6 col-lg-3"><Kpi label="School returns received" value={`${sent.length} / ${views.length}`} sub={`${pct(sent.length, views.length)}% of schools`} tone={sent.length === views.length ? "good" : "warn"} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Learners reported" value={n0(boys + girls)} sub={`${n0(boys)} boys · ${n0(girls)} girls`} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Teachers reported by schools" value={n0(teachers)} sub={`${pct(trained, teachers)}% trained`} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Staff records received" value={n0(staff.length)} sub={teachers ? `${pct(staff.length, teachers)}% of teachers reported` : ""} /></div>
+      </div>
+
+      <Section title="Submission tracker by circuit">
+        <div className="table-responsive">
+          <table className="table table-sm align-middle mb-0">
+            <thead><tr><th>Circuit</th><th className="text-center">Schools</th><th className="text-center">Returned</th><th style={{ minWidth: 120 }}>Progress</th><th className="text-center">Staff records</th></tr></thead>
+            <tbody>
+              {circ.map((g) => (
+                <tr key={g.key}>
+                  <td className="fw-semibold">{g.key}</td><td className="text-center">{g.schools}</td><td className="text-center">{g.submitted}</td>
+                  <td><Bar value={g.submitted} max={g.schools} color={g.submitted === g.schools ? "#2fb36d" : "#22d3ee"} /></td>
+                  <td className="text-center">{g.staff}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="small text-muted mt-2 mb-0">A school that has not yet sent anything appears under "NOT KNOWN YET" because the circuit is chosen on the form.</p>
+      </Section>
+
+      <Section title={`Schools that have not sent a return (${out.length})`} right={out.length > 0 && <div className="d-flex gap-2 no-print"><button className="btn btn-outline-secondary btn-sm" onClick={copy}>Copy list</button><button className="btn btn-outline-primary btn-sm" onClick={() => downloadCsv("emis-outstanding-schools.csv", ["School", "Status"], out.map((v) => [v.school.name, v.school.status]))}>Download CSV</button></div>}>
+        {out.length === 0 ? <p className="text-success mb-0">Every school has sent its return.</p> : (
+          <div className="row g-1">{out.map((v) => <div className="col-md-6 small" key={v.school.id}>• {v.school.name} <span className="text-muted">({v.school.status})</span></div>)}</div>
+        )}
+      </Section>
+    </>
+  );
+}
+
+/* ================================================================= ENROLMENT */
+function Enrolment({ views }: { views: SchoolView[] }) {
+  const sent = views.filter((v) => v.ret);
+  const circ = byCircuit(sent), stat = byStatus(sent);
+  const lvl = LEVELS.map((l) => ({ l, b: sent.reduce((a, v) => a + v.byLevel[l.key].b, 0), g: sent.reduce((a, v) => a + v.byLevel[l.key].g, 0) }));
+  const cls = CLASSES.map((c) => ({ c, b: sent.reduce((a, v) => a + (v.ret!.n[`${c.key}_b`] ?? 0), 0), g: sent.reduce((a, v) => a + (v.ret!.n[`${c.key}_g`] ?? 0), 0) }));
+  const gp = (g: number, b: number) => { const x = gpi(g, b); return <span className={x < 0.9 ? "text-danger fw-semibold" : x > 1.1 ? "text-warning fw-semibold" : ""}>{x.toFixed(2)}</span>; };
+  const dl = () => downloadCsv("emis-enrolment-by-circuit.csv", ["Circuit", "Schools returned", ...LEVELS.flatMap((l) => [`${l.label} boys`, `${l.label} girls`]), "Total boys", "Total girls", "Total", "GPI"],
+    circ.map((g) => [g.key, g.submitted, ...LEVELS.flatMap((l) => [g.byLevel[l.key].b, g.byLevel[l.key].g]), g.boys, g.girls, g.boys + g.girls, gpi(g.girls, g.boys)]));
+  return (
+    <>
+      <Section title="By level">
+        <div className="table-responsive"><table className="table table-sm mb-0">
+          <thead><tr><th>Level</th><th className="text-end">Boys</th><th className="text-end">Girls</th><th className="text-end">Total</th><th className="text-end" title="Girls per boy. Below 0.90 or above 1.10 is flagged.">Gender parity</th></tr></thead>
+          <tbody>
+            {lvl.map((r) => <tr key={r.l.key}><td>{r.l.label}</td><td className="text-end">{n0(r.b)}</td><td className="text-end">{n0(r.g)}</td><td className="text-end fw-semibold">{n0(r.b + r.g)}</td><td className="text-end">{gp(r.g, r.b)}</td></tr>)}
+            <tr className="fw-bold"><td>All levels</td><td className="text-end">{n0(lvl.reduce((a, r) => a + r.b, 0))}</td><td className="text-end">{n0(lvl.reduce((a, r) => a + r.g, 0))}</td><td className="text-end">{n0(lvl.reduce((a, r) => a + r.b + r.g, 0))}</td><td className="text-end">{gp(lvl.reduce((a, r) => a + r.g, 0), lvl.reduce((a, r) => a + r.b, 0))}</td></tr>
+          </tbody></table></div>
+      </Section>
+      <div className="row g-3">
+        <div className="col-lg-6"><Section title="By class (boys + girls)"><BarList rows={cls.map((r) => ({ label: r.c.label, value: r.b + r.g }))} /></Section></div>
+        <div className="col-lg-6"><Section title="Public and private"><div className="table-responsive"><table className="table table-sm mb-0">
+          <thead><tr><th>Status</th><th className="text-end">Schools</th><th className="text-end">Boys</th><th className="text-end">Girls</th><th className="text-end">Total</th></tr></thead>
+          <tbody>{stat.map((g) => <tr key={g.key}><td>{g.key}</td><td className="text-end">{g.submitted}</td><td className="text-end">{n0(g.boys)}</td><td className="text-end">{n0(g.girls)}</td><td className="text-end fw-semibold">{n0(g.boys + g.girls)}</td></tr>)}</tbody></table></div></Section></div>
+      </div>
+      <Section title="By circuit" right={<button className="btn btn-outline-primary btn-sm no-print" onClick={dl}>Download CSV</button>}>
+        <div className="table-responsive"><table className="table table-sm align-middle mb-0">
+          <thead><tr><th>Circuit</th><th className="text-center">Schools</th>{LEVELS.map((l) => <th key={l.key} className="text-end">{l.label}</th>)}<th className="text-end">Total</th><th className="text-end">Parity</th></tr></thead>
+          <tbody>{circ.map((g) => <tr key={g.key}><td className="fw-semibold">{g.key}</td><td className="text-center">{g.submitted}</td>
+            {LEVELS.map((l) => <td key={l.key} className="text-end">{n0(g.byLevel[l.key].b + g.byLevel[l.key].g)}</td>)}
+            <td className="text-end fw-semibold">{n0(g.boys + g.girls)}</td><td className="text-end">{gp(g.girls, g.boys)}</td></tr>)}</tbody></table></div>
+      </Section>
+    </>
+  );
+}
+
+/* ================================================================= TEACHERS */
+function Teachers({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) {
+  const sent = views.filter((v) => v.ret);
+  const st = staffStats(staff);
+  const circ = byCircuit(sent);
+  const levelRows = LEVELS.map((l) => {
+    const m = sent.reduce((a, v) => a + (v.ret!.n[`t_${l.key}_m`] ?? 0), 0), f = sent.reduce((a, v) => a + (v.ret!.n[`t_${l.key}_f`] ?? 0), 0);
+    const tm = sent.reduce((a, v) => a + (v.ret!.n[`tt_${l.key}_m`] ?? 0), 0), tf = sent.reduce((a, v) => a + (v.ret!.n[`tt_${l.key}_f`] ?? 0), 0);
+    const learners = sent.reduce((a, v) => a + v.byLevel[l.key].b + v.byLevel[l.key].g, 0);
+    return { l, m, f, trained: tm + tf, learners };
+  });
+  const sorted = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
+  const missing = sent.filter((v) => v.teachersAll > v.staffSent).sort((a, b) => (b.teachersAll - b.staffSent) - (a.teachersAll - a.staffSent));
+  return (
+    <>
+      <Section title="Teachers reported by schools">
+        <div className="table-responsive"><table className="table table-sm mb-0">
+          <thead><tr><th>Level</th><th className="text-end">Male</th><th className="text-end">Female</th><th className="text-end">Total</th><th className="text-end">Trained</th><th className="text-end">% trained</th><th className="text-end">Learners per teacher</th></tr></thead>
+          <tbody>{levelRows.map((r) => { const t = r.m + r.f; const p = ptr(r.learners, t); return (
+            <tr key={r.l.key}><td>{r.l.label}</td><td className="text-end">{r.m}</td><td className="text-end">{r.f}</td><td className="text-end fw-semibold">{t}</td><td className="text-end">{r.trained}</td>
+              <td className="text-end">{pct(r.trained, t)}%</td><td className="text-end"><span className={p > 35 && r.l.key !== "kg" ? "text-danger fw-semibold" : ""}>{p || "-"}</span></td></tr>); })}</tbody></table></div>
+        <p className="small text-muted mt-2 mb-0">Learners per teacher above 35 (primary, JHS, SHS) is shown in red.</p>
+      </Section>
+
+      <Section title="Teachers and learners by circuit" right={<button className="btn btn-outline-primary btn-sm no-print" onClick={() => downloadCsv("emis-teachers-by-circuit.csv", ["Circuit", "Learners", "Teachers", "Trained", "% trained", "Learners per teacher"], circ.map((g) => [g.key, g.boys + g.girls, g.teachers, g.trained, pct(g.trained, g.teachers), ptr(g.boys + g.girls, g.teachers)]))}>Download CSV</button>}>
+        <div className="table-responsive"><table className="table table-sm mb-0">
+          <thead><tr><th>Circuit</th><th className="text-end">Learners</th><th className="text-end">Teachers</th><th className="text-end">Trained</th><th className="text-end">% trained</th><th className="text-end">Learners per teacher</th></tr></thead>
+          <tbody>{circ.map((g) => <tr key={g.key}><td className="fw-semibold">{g.key}</td><td className="text-end">{n0(g.boys + g.girls)}</td><td className="text-end">{g.teachers}</td><td className="text-end">{g.trained}</td><td className="text-end">{pct(g.trained, g.teachers)}%</td><td className="text-end">{ptr(g.boys + g.girls, g.teachers) || "-"}</td></tr>)}</tbody></table></div>
+      </Section>
+
+      <h2 className="h6 mt-4">From the individual staff records ({st.total})</h2>
+      <div className="row g-3 mb-3">
+        <div className="col-6 col-lg-3"><Kpi label="Professional" value={st.professional} sub={`${pct(st.professional, st.total)}% · ${st.nonProfessional} non-professional`} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Male / Female" value={`${st.male} / ${st.female}`} sub={`${pct(st.female, st.total)}% female`} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Aged 55 or more" value={st.retiring.length} sub="retirement planning" tone={st.retiring.length ? "warn" : "good"} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Six or more years at current station" value={st.longServing.length} sub="possible reposting" /></div>
+      </div>
+      <div className="row g-3">
+        <div className="col-lg-4"><Section title="Age"><BarList rows={Object.entries(st.ageBands).map(([label, value]) => ({ label, value }))} color="#8b5cf6" /></Section></div>
+        <div className="col-lg-4"><Section title="Highest academic qualification"><BarList rows={sorted(st.qualification)} color="#ec4899" /></Section></div>
+        <div className="col-lg-4"><Section title="Rank"><BarList rows={sorted(st.rank).slice(0, 10)} color="#f59e0b" /></Section></div>
+      </div>
+      <Section title={`Staff aged 55 or more (${st.retiring.length})`} right={st.retiring.length > 0 && <button className="btn btn-outline-primary btn-sm no-print" onClick={() => downloadCsv("emis-retiring-staff.csv", ["Name", "School", "Rank", "Age", "Date posted"], st.retiring.map((x) => [x.name, views.find((v) => v.school.id === x.school_id)?.school.name ?? "", x.current_rank, ageOn(x.dob), x.date_posted]))}>Download CSV</button>}>
+        {st.retiring.length === 0 ? <p className="text-muted small mb-0">None yet.</p> : (
+          <div className="table-responsive"><table className="table table-sm mb-0"><thead><tr><th>Name</th><th>School</th><th>Rank</th><th className="text-end">Age</th></tr></thead>
+            <tbody>{st.retiring.slice(0, 50).map((x) => <tr key={x.id}><td>{x.name}</td><td>{views.find((v) => v.school.id === x.school_id)?.school.name}</td><td>{x.current_rank}</td><td className="text-end">{ageOn(x.dob)}</td></tr>)}</tbody></table></div>
+        )}
+      </Section>
+      <Section title="Schools where fewer staff records were sent than teachers reported" right={missing.length > 0 && <button className="btn btn-outline-primary btn-sm no-print" onClick={() => downloadCsv("emis-missing-staff-records.csv", ["School", "Circuit", "Teachers reported", "Staff records sent", "Missing"], missing.map((v) => [v.school.name, v.circuit, v.teachersAll, v.staffSent, v.teachersAll - v.staffSent]))}>Download CSV</button>}>
+        {missing.length === 0 ? <p className="text-muted small mb-0">Nothing to chase.</p> : (
+          <div className="table-responsive"><table className="table table-sm mb-0"><thead><tr><th>School</th><th>Circuit</th><th className="text-end">Reported</th><th className="text-end">Sent</th><th className="text-end">Missing</th></tr></thead>
+            <tbody>{missing.slice(0, 60).map((v) => <tr key={v.school.id}><td>{v.school.name}</td><td>{v.circuit}</td><td className="text-end">{v.teachersAll}</td><td className="text-end">{v.staffSent}</td><td className="text-end text-danger fw-semibold">{v.teachersAll - v.staffSent}</td></tr>)}</tbody></table></div>
+        )}
+      </Section>
+    </>
+  );
+}
+
+/* ================================================================= FURNITURE */
+function Furniture({ views }: { views: SchoolView[] }) {
+  const [seats, setSeats] = useState<Seats>(DEFAULT_SEATS);
+  const rows = useMemo(() => facilities(views, seats), [views, seats]);
+  const worst = [...rows].filter((r) => r.seatGap > 0 || r.chairsGap > 0 || r.tablesGap > 0).sort((a, b) => b.seatGap - a.seatGap);
+  const circ = CIRCUITS.map((c) => { const r = rows.filter((x) => x.view.circuit === c); return { c, learners: r.reduce((a, x) => a + x.learners, 0), gap: r.reduce((a, x) => a + x.seatGap, 0), chairs: r.reduce((a, x) => a + x.chairsGap, 0), tables: r.reduce((a, x) => a + x.tablesGap, 0) }; }).filter((x) => x.learners > 0);
+  const totalGap = rows.reduce((a, x) => a + x.seatGap, 0);
+  return (
+    <>
+      <div className="row g-3 mb-3">
+        <div className="col-6 col-lg-3"><Kpi label="Learners without a seat" value={n0(totalGap)} sub={`${pct(totalGap, rows.reduce((a, x) => a + x.learners, 0))}% of learners`} tone={totalGap ? "bad" : "good"} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Teachers' chairs needed" value={n0(rows.reduce((a, x) => a + x.chairsGap, 0))} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Teachers' tables needed" value={n0(rows.reduce((a, x) => a + x.tablesGap, 0))} /></div>
+        <div className="col-6 col-lg-3"><Kpi label="Schools with a gap" value={worst.length} sub={`of ${rows.length} that returned`} /></div>
+      </div>
+      <Section title="How many learners does one desk seat?" right={<span className="small text-muted">Change if your desks differ</span>}>
+        <div className="row g-2" style={{ maxWidth: 520 }}>
+          {([["hex", "Hexagonal (KG)"], ["dual", "Dual (Primary)"], ["mono", "Mono (JHS/SHS)"]] as const).map(([k, l]) => (
+            <div className="col-4" key={k}><label className="form-label small mb-1">{l}</label>
+              <input type="number" min={1} className="form-control" value={seats[k]} onChange={(e) => setSeats({ ...seats, [k]: Math.max(1, Number(e.target.value) || 1) })} /></div>
+          ))}
+        </div>
+        <p className="small text-muted mt-2 mb-0">KG learners are matched to hexagonal desks, primary to dual desks, JHS/SHS to mono desks. Teachers' chairs and tables are compared with the number of teachers the school reported.</p>
+      </Section>
+      <Section title="By circuit">
+        <div className="table-responsive"><table className="table table-sm mb-0"><thead><tr><th>Circuit</th><th className="text-end">Learners</th><th className="text-end">Seat shortfall</th><th className="text-end">Chairs needed</th><th className="text-end">Tables needed</th></tr></thead>
+          <tbody>{circ.map((r) => <tr key={r.c}><td className="fw-semibold">{r.c}</td><td className="text-end">{n0(r.learners)}</td><td className="text-end">{n0(r.gap)}</td><td className="text-end">{r.chairs}</td><td className="text-end">{r.tables}</td></tr>)}</tbody></table></div>
+      </Section>
+      <Section title="Schools with the biggest gaps" right={<button className="btn btn-outline-primary btn-sm no-print" onClick={() => downloadCsv("emis-furniture-gaps.csv", ["School", "Circuit", "Learners", "Seats available", "Seat shortfall", "Chairs needed", "Tables needed"], worst.map((r) => [r.view.school.name, r.view.circuit, r.learners, r.seatsHave, r.seatGap, r.chairsGap, r.tablesGap]))}>Download CSV</button>}>
+        <div className="table-responsive"><table className="table table-sm mb-0"><thead><tr><th>School</th><th>Circuit</th><th className="text-end">Learners</th><th className="text-end">Seats</th><th className="text-end">Shortfall</th><th className="text-end">Chairs</th><th className="text-end">Tables</th></tr></thead>
+          <tbody>{worst.slice(0, 80).map((r) => <tr key={r.view.school.id}><td>{r.view.school.name}</td><td>{r.view.circuit}</td><td className="text-end">{r.learners}</td><td className="text-end">{r.seatsHave}</td><td className="text-end text-danger fw-semibold">{r.seatGap}</td><td className="text-end">{r.chairsGap}</td><td className="text-end">{r.tablesGap}</td></tr>)}</tbody></table></div>
+      </Section>
+    </>
+  );
+}
+
+/* ================================================================= SCHOOL RETURNS */
+function SchoolReturns({ views, reload, period }: { views: SchoolView[]; reload: () => void; period: string }) {
+  const [q, setQ] = useState(""); const [circ, setCirc] = useState(""); const [open, setOpen] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const [showBank, setShowBank] = useState(false);
+  const rows = views.filter((v) => v.ret && (!circ || v.circuit === circ) && v.school.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.school.name.localeCompare(b.school.name));
+  async function del(v: SchoolView) {
+    if (!window.confirm(`Delete the return of ${v.school.name}? The school can then send it again. This cannot be undone.`)) return;
+    setBusy(true); try { await EmisService.remove("school", v.ret!.id); reload(); } catch (e) { alert(e instanceof Error ? e.message : "Could not delete."); } finally { setBusy(false); }
+  }
+  const exportAll = () => {
+    if (showBank && !window.confirm("The file will include bank account numbers. Keep it safe. Continue?")) return;
+    downloadCsv(`emis-school-returns-${period.replace("/", "-")}.csv`,
+      ["School", "Status", "Circuit", "EMIS code", "Head teacher", "Head phone", "School email", ...CLASSES.flatMap((c) => [`${c.label} boys`, `${c.label} girls`]), "Total boys", "Total girls", "Total",
+        ...LEVELS.flatMap((l) => [`Teachers ${l.label} M`, `Teachers ${l.label} F`, `Trained ${l.label} M`, `Trained ${l.label} F`]), "Hexagonal desks", "Dual desks", "Mono desks", "Teachers chairs", "Teachers tables", ...(showBank ? ["Bank", "Account", "Branch"] : []), "Last updated"],
+      rows.map((v) => { const n = v.ret!.n; return [v.school.name, v.ret!.status, v.circuit, v.ret!.emis_code, v.ret!.head_name, v.ret!.head_phone, v.ret!.school_email,
+        ...CLASSES.flatMap((c) => [n[`${c.key}_b`] ?? 0, n[`${c.key}_g`] ?? 0]), v.boys, v.girls, v.total,
+        ...LEVELS.flatMap((l) => [n[`t_${l.key}_m`] ?? 0, n[`t_${l.key}_f`] ?? 0, n[`tt_${l.key}_m`] ?? 0, n[`tt_${l.key}_f`] ?? 0]),
+        n.desk_hex ?? 0, n.desk_dual ?? 0, n.desk_mono ?? 0, n.chairs ?? 0, n.tables ?? 0, ...(showBank ? [v.ret!.bank_name, v.ret!.account_number, v.ret!.branch] : []), v.ret!.updated_at]; }));
+  };
+  return (
+    <Section title={`School returns (${rows.length})`} right={
+      <div className="d-flex gap-2 flex-wrap align-items-center no-print">
+        <input className="form-control form-control-sm" style={{ width: 190 }} placeholder="Search school…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="form-select form-select-sm" style={{ width: 170 }} value={circ} onChange={(e) => setCirc(e.target.value)}><option value="">All circuits</option>{CIRCUITS.map((c) => <option key={c}>{c}</option>)}</select>
+        <label className="small d-flex align-items-center gap-1"><input type="checkbox" className="form-check-input mt-0" checked={showBank} onChange={(e) => setShowBank(e.target.checked)} /> include bank details</label>
+        <button className="btn btn-outline-primary btn-sm" onClick={exportAll}>Download CSV</button>
+      </div>}>
+      <div className="table-responsive"><table className="table table-sm align-middle mb-0">
+        <thead><tr><th>School</th><th>Circuit</th><th>Head teacher</th><th className="text-end">Learners</th><th className="text-end">Teachers</th><th>Updated</th><th /></tr></thead>
+        <tbody>{rows.map((v) => (
+          <Fragment key={v.school.id}>
+            <tr role="button" style={{ cursor: "pointer" }} onClick={() => setOpen(open === v.school.id ? null : v.school.id)}>
+              <td className="fw-semibold">{v.school.name}</td><td>{v.circuit}</td><td>{v.ret!.head_name}<div className="small text-muted">{v.ret!.head_phone}</div></td>
+              <td className="text-end">{n0(v.total)}</td><td className="text-end">{v.teachersAll}</td><td className="small">{when(v.ret!.updated_at)}{v.ret!.update_count > 0 && <span className="text-muted"> · edited {v.ret!.update_count}×</span>}</td>
+              <td className="text-end"><button className="btn btn-outline-danger btn-sm" disabled={busy} onClick={(e) => { e.stopPropagation(); void del(v); }}>Reset</button></td>
+            </tr>
+            {open === v.school.id && (
+              <tr><td colSpan={7}>
+                <div className="row g-2 small">
+                  <div className="col-md-6"><strong>Enrolment</strong><div>{CLASSES.map((c) => { const b = v.ret!.n[`${c.key}_b`], g = v.ret!.n[`${c.key}_g`]; return b || g ? <span key={c.key} className="me-3">{c.label}: {b ?? 0}B/{g ?? 0}G</span> : null; })}</div></div>
+                  <div className="col-md-6"><strong>Teachers</strong><div>{LEVELS.map((l) => { const n = v.ret!.n; const t = (n[`t_${l.key}_m`] ?? 0) + (n[`t_${l.key}_f`] ?? 0); return t ? <span key={l.key} className="me-3">{l.label}: {t} ({(n[`tt_${l.key}_m`] ?? 0) + (n[`tt_${l.key}_f`] ?? 0)} trained)</span> : null; })}</div></div>
+                  <div className="col-md-6"><strong>Furniture</strong><div>Hex {v.ret!.n.desk_hex ?? 0} · Dual {v.ret!.n.desk_dual ?? 0} · Mono {v.ret!.n.desk_mono ?? 0} · Chairs {v.ret!.n.chairs ?? 0} · Tables {v.ret!.n.tables ?? 0}</div></div>
+                  <div className="col-md-6"><strong>Other</strong><div>EMIS code: {v.ret!.emis_code || "-"} · Email: {v.ret!.school_email || "-"} · Staff records sent: {v.staffSent}</div></div>
+                </div>
+              </td></tr>
+            )}
+          </Fragment>))}
+        </tbody></table></div>
+      {rows.length === 0 && <p className="text-muted small mb-0">No returns match.</p>}
+    </Section>
+  );
+}
+
+/* ================================================================= STAFF */
+function StaffTab({ staff, schools, reload, period }: { staff: StaffRow[]; schools: EmisSchool[]; reload: () => void; period: string }) {
+  const [q, setQ] = useState(""); const [circ, setCirc] = useState(""); const [lvl, setLvl] = useState(""); const [reveal, setReveal] = useState(false);
+  const [open, setOpen] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const name = (id: string | null) => schools.find((s) => s.id === id)?.name ?? "";
+  const rows = staff.filter((s) => (!circ || s.circuit === circ) && (!lvl || s.level_taught === lvl) &&
+    (`${s.name} ${s.staff_id ?? ""} ${s.ssf_number ?? ""} ${s.ghana_card ?? ""} ${name(s.school_id)}`.toLowerCase().includes(q.toLowerCase())));
+  const sens = (x: string | null) => (reveal ? x ?? "" : mask(x));
+  const toggleReveal = () => { if (!reveal && !window.confirm("Show the sensitive details (SSF, Ghana Card, phone, bank)? Make sure nobody else is looking at the screen.")) return; setReveal(!reveal); };
+  async function del(s: StaffRow) {
+    if (!window.confirm(`Delete the record of ${s.name}? They can then send it again. This cannot be undone.`)) return;
+    setBusy(true); try { await EmisService.remove("staff", s.id); reload(); } catch (e) { alert(e instanceof Error ? e.message : "Could not delete."); } finally { setBusy(false); }
+  }
+  const exportAll = () => {
+    const inc = window.confirm("Include the sensitive columns (date of birth, SSF number, Ghana Card, phone, email, bank account) in the file?\n\nOK = include them, Cancel = leave them out.");
+    downloadCsv(`emis-staff-${period.replace("/", "-")}.csv`,
+      ["Name", "School", "Circuit", "Sex", "Type", "Status", "Level", "Class", "Subject", "Schedule", "Professional status", "Rank", "Effective date", "First appointment", "Date posted", "Highest academic", "Specialization", "Highest professional", "Specialization (prof.)", "Additional responsibility", "Grade on payslip", "Grade and point", "Reposted", "Home town", "NTC licence",
+        ...(inc ? ["Staff ID", "Date of birth", "SSF number", "Ghana Card", "Contact", "Email", "Bank", "Account number", "Branch"] : [])],
+      rows.map((s) => [s.name, name(s.school_id), s.circuit, s.sex, s.type_of_teacher, s.status, s.level_taught, s.class_taught, s.subject_taught, s.schedule, s.professional_status, s.current_rank, s.effective_date, s.first_appointment, s.date_posted, s.highest_academic, s.academic_specialization, s.highest_professional, s.professional_specialization, s.additional_responsibility, s.payslip_grade, s.grade_and_point, s.reposted, s.home_town, s.ntc_license,
+        ...(inc ? [s.staff_id, s.dob, s.ssf_number, s.ghana_card, s.contact, s.email, s.bank_name, s.account_number, s.branch] : [])]));
+  };
+  return (
+    <Section title={`Staff records (${rows.length} of ${staff.length})`} right={
+      <div className="d-flex gap-2 flex-wrap align-items-center no-print">
+        <input className="form-control form-control-sm" style={{ width: 200 }} placeholder="Name, ID or school…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="form-select form-select-sm" style={{ width: 160 }} value={circ} onChange={(e) => setCirc(e.target.value)}><option value="">All circuits</option>{CIRCUITS.map((c) => <option key={c}>{c}</option>)}</select>
+        <select className="form-select form-select-sm" style={{ width: 120 }} value={lvl} onChange={(e) => setLvl(e.target.value)}><option value="">All levels</option>{["KG", "PRIMARY", "JHS", "SHS", "DEO"].map((c) => <option key={c}>{c}</option>)}</select>
+        <button className={`btn btn-sm ${reveal ? "btn-warning" : "btn-outline-secondary"}`} onClick={toggleReveal}>{reveal ? "Hide sensitive details" : "Show sensitive details"}</button>
+        <button className="btn btn-outline-primary btn-sm" onClick={exportAll}>Download CSV</button>
+      </div>}>
+      <div className="table-responsive"><table className="table table-sm align-middle mb-0">
+        <thead><tr><th>Name</th><th>School</th><th>Level</th><th>Sex</th><th>Rank</th><th>Qualification</th><th className="text-end">Age</th><th>Contact</th><th /></tr></thead>
+        <tbody>{rows.slice(0, 300).map((s) => (
+          <Fragment key={s.id}>
+            <tr role="button" style={{ cursor: "pointer" }} onClick={() => setOpen(open === s.id ? null : s.id)}>
+              <td className="fw-semibold">{s.name}<div className="small text-muted">{s.professional_status === "PROFESSIONAL" ? "Professional" : "Non-professional"}</div></td>
+              <td>{name(s.school_id)}<div className="small text-muted">{s.circuit}</div></td><td>{s.level_taught}</td><td>{s.sex?.[0]}</td><td className="small">{s.current_rank}</td><td className="small">{s.highest_academic}</td>
+              <td className="text-end">{ageOn(s.dob) ?? ""}</td><td className="small">{sens(s.contact)}</td>
+              <td className="text-end"><button className="btn btn-outline-danger btn-sm" disabled={busy} onClick={(e) => { e.stopPropagation(); void del(s); }}>Reset</button></td>
+            </tr>
+            {open === s.id && (
+              <tr><td colSpan={9}><div className="row g-2 small">
+                {([["SSF number", sens(s.ssf_number)], ["Staff ID", sens(s.staff_id)], ["Date of birth", reveal ? fmtDate(s.dob) : "••/••/••••"], ["Ghana Card", sens(s.ghana_card)], ["Email", sens(s.email)],
+                  ["Bank", reveal ? `${s.bank_name ?? ""} · ${s.account_number ?? ""} · ${s.branch ?? ""}` : "•••••"], ["Type", s.type_of_teacher], ["Class / subject", s.class_taught || s.subject_taught || s.schedule],
+                  ["First appointment", fmtDate(s.first_appointment)], ["Posted to station", fmtDate(s.date_posted)], ["Grade", `${s.payslip_grade ?? ""} · ${s.grade_and_point ?? ""}`], ["Professional qualification", `${s.highest_professional ?? ""} ${s.professional_specialization ?? ""}`],
+                  ["Home town", s.home_town], ["NTC licence", s.ntc_license], ["Additional responsibility", s.additional_responsibility], ["Last updated", when(s.updated_at)]] as [string, string | null][]).map(([k, v]) => (
+                  <div className="col-md-4" key={k}><span className="text-muted">{k}:</span> {v || "-"}</div>))}
+              </div></td></tr>
+            )}
+          </Fragment>))}
+        </tbody></table></div>
+      {rows.length > 300 && <p className="small text-muted mt-2 mb-0">Showing the first 300. Narrow the search or download the CSV for all.</p>}
+    </Section>
+  );
+}
+
+/* ================================================================= LINKS */
+function Links({ schools, period, reload }: { schools: EmisSchool[]; period: string; reload: (p?: string) => void }) {
+  const [links, setLinks] = useState<Record<string, EmisLink | undefined>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const [newPeriod, setNewPeriod] = useState(""); const [name, setName] = useState(""); const [status, setStatus] = useState<"public" | "private">("public");
+  const [filter, setFilter] = useState("");
+  const origin = window.location.origin;
+  const loadLinks = useCallback(async () => {
+    try { const [a, b] = await Promise.all([EmisService.link("school"), EmisService.link("teacher")]); setLinks({ school: a, teacher: b }); }
+    catch (e) { setMsg(e instanceof Error ? e.message : "Could not load the links."); }
+  }, []);
+  useEffect(() => { void loadLinks(); }, [loadLinks]);
+  const act = async (kind: "school" | "teacher", a: "renew" | "on" | "off") => {
+    if (a === "renew" && !window.confirm("Make a NEW link? The old link stops working straight away.")) return;
+    try { const l = await EmisService.link(kind, a); setLinks((p) => ({ ...p, [kind]: l })); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed."); }
+  };
+  const url = (kind: "school" | "teacher") => (links[kind] ? `${origin}/emis/${kind}/${links[kind]!.token}` : "");
+  const copy = async (u: string) => { await navigator.clipboard?.writeText(u); setMsg("Link copied."); };
+  const box = (kind: "school" | "teacher", title: string, who: string) => (
+    <div className="col-lg-6"><Section title={title}>
+      <p className="small text-muted">{who}</p>
+      <input className="form-control form-control-sm mb-2" readOnly value={url(kind)} onFocus={(e) => e.target.select()} />
+      <div className="d-flex gap-2 flex-wrap">
+        <button className="btn btn-primary btn-sm" disabled={!links[kind]} onClick={() => void copy(url(kind))}>Copy link</button>
+        <a className="btn btn-outline-secondary btn-sm" href={url(kind)} target="_blank" rel="noreferrer">Open</a>
+        <button className="btn btn-outline-secondary btn-sm" onClick={() => void act(kind, links[kind]?.active ? "off" : "on")}>{links[kind]?.active ? "Switch off" : "Switch on"}</button>
+        <button className="btn btn-outline-danger btn-sm" onClick={() => void act(kind, "renew")}>New link</button>
+      </div>
+      <p className="small mt-2 mb-0">Status: {links[kind] ? (links[kind]!.active ? <span className="text-success fw-semibold">open</span> : <span className="text-danger fw-semibold">switched off</span>) : "…"}</p>
+    </Section></div>);
+  return (
+    <>
+      {msg && <div className="alert alert-info py-2" onAnimationEnd={() => undefined}>{msg}</div>}
+      <div className="row g-3">
+        {box("school", "School link", "Send to head teachers. They choose their school and send enrolment, teachers, furniture and bank details. To change a return later they need the head teacher's phone number they typed.")}
+        {box("teacher", "Teacher link", "Send to teachers and other staff. Each person sends their own record. To change it later they need their SSF number and date of birth.")}
+      </div>
+      <Section title="Collection year">
+        <p className="small text-muted">Current year: <strong>{period}</strong>. Starting a new year gives schools and teachers blank forms; everything already sent is kept and can still be viewed by choosing that year at the top.</p>
+        <div className="d-flex gap-2" style={{ maxWidth: 380 }}>
+          <input className="form-control" placeholder="e.g. 2026/2027" value={newPeriod} onChange={(e) => setNewPeriod(e.target.value)} />
+          <button className="btn btn-outline-primary" disabled={!newPeriod.trim()} onClick={async () => { if (!window.confirm(`Start the ${newPeriod} collection year?`)) return; try { const p = await EmisService.setPeriod(newPeriod); setNewPeriod(""); reload(p); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed."); } }}>Set year</button>
+        </div>
+      </Section>
+      <Section title={`Schools on the list (${schools.filter((s) => s.active !== false).length})`}>
+        <div className="d-flex gap-2 flex-wrap mb-3">
+          <input className="form-control" style={{ maxWidth: 320 }} placeholder="New school name" value={name} onChange={(e) => setName(e.target.value)} />
+          <select className="form-select" style={{ maxWidth: 130 }} value={status} onChange={(e) => setStatus(e.target.value as "public" | "private")}><option value="public">Public</option><option value="private">Private</option></select>
+          <button className="btn btn-outline-primary" disabled={!name.trim()} onClick={async () => { try { await EmisService.addSchool(name, status); setName(""); reload(); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed."); } }}>Add school</button>
+        </div>
+        <input className="form-control form-control-sm mb-2" style={{ maxWidth: 260 }} placeholder="Filter the list…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div style={{ maxHeight: 320, overflow: "auto" }}>
+          {schools.filter((s) => s.name.toLowerCase().includes(filter.toLowerCase())).map((s) => (
+            <label key={s.id} className="d-flex align-items-center gap-2 small py-1">
+              <input type="checkbox" className="form-check-input mt-0" checked={s.active !== false} onChange={async (e) => { try { await EmisService.setSchoolActive(s.id, e.target.checked); reload(); } catch (er) { setMsg(er instanceof Error ? er.message : "Failed."); } }} />
+              {s.name} <span className="text-muted">({s.status})</span>
+            </label>
+          ))}
+        </div>
+        <p className="small text-muted mt-2 mb-0">Untick a school that has closed or merged so it no longer appears on the forms or in the "not sent" list.</p>
+      </Section>
+    </>
+  );
+}
