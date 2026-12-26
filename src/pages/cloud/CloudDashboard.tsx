@@ -122,6 +122,16 @@ export function CloudDashboard() {
         </div>
       )}
 
+      {school && (profile?.role === "school_admin" || profile?.role === "bursar") && !(school.digital_address ?? "").trim() && (
+        <div className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+          <div>
+            <strong>Add your school's Ghana Post GPS digital address.</strong> It is printed with the school contact
+            details on every report card (KG, Primary and JHS), but it has not been entered yet.
+          </div>
+          <Link to="/settings" className="btn btn-sm btn-warning">Update school information</Link>
+        </div>
+      )}
+
       <div className="row g-3 mb-4">
         <div className="col-sm-6 col-lg-4">
           <div className="actrs-card p-3 h-100">

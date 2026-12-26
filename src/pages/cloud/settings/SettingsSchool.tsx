@@ -302,15 +302,16 @@ export function SettingsSchool() {
             <input className="form-control" {...field("website")} />
           </div>
           <div className="col-md-4">
-            <label className="form-label small">Digital address</label>
-            <input className="form-control" {...field("digital_address")} />
+            <label className="form-label small">Ghana Post GPS digital address</label>
+            <input className="form-control" placeholder="e.g. WA-123-4567" {...field("digital_address")} />
+            <div className="form-text">Printed with the school contact details on every report card (KG, Primary and JHS).</div>
           </div>
           <div className="col-md-4">
             <label className="form-label small">Postal address</label>
             <input className="form-control" {...field("postal_address")} />
           </div>
           <div className="col-md-4">
-            <label className="form-label small">Physical address</label>
+            <label className="form-label small">Location / physical address</label>
             <input className="form-control" {...field("physical_address")} />
           </div>
         </div>

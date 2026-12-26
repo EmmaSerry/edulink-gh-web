@@ -23,7 +23,11 @@ export interface ReportSnapshotSchoolInfo {
   district: string;
   region: string;
   postalAddress?: string;
+  /** Ghana Post GPS digital address, e.g. WA-123-4567. Printed with the contact details on every report card. */
   digitalAddress?: string;
+  /** Physical / location address (town, landmark). */
+  physicalAddress?: string;
+  website?: string;
   telephone?: string;
   email?: string;
   logoDataUrl?: string;

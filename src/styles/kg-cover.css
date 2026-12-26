@@ -122,3 +122,16 @@
   background-color: var(--report-primary);
   background-image: linear-gradient(90deg, var(--report-primary) 0%, var(--report-secondary) 100%);
 }
+
+/* school contact details (location, GPS digital address, postal, tel, email) under the letterhead */
+.actrs-report-page .kg-cover-contact {
+  text-align: center;
+  font-size: 0.78em;
+  line-height: 1.45;
+  color: #333;
+  margin: -2mm 0 4mm;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: #f4f6fa;
+}
+.actrs-report-page .kg-cover-contact div + div { margin-top: 1px; }

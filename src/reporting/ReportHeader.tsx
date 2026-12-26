@@ -27,6 +27,16 @@ export function ReportHeader({
           <div className="school-meta">
             {[school.postalAddress, school.telephone, school.email].filter(Boolean).join(" | ")}
           </div>
+          {(school.digitalAddress || school.physicalAddress) && (
+            <div className="school-meta">
+              {[
+                school.digitalAddress ? `GPS: ${school.digitalAddress}` : "",
+                school.physicalAddress ? `Location: ${school.physicalAddress}` : "",
+              ]
+                .filter(Boolean)
+                .join(" | ")}
+            </div>
+          )}
           {school.motto && <div className="school-meta motto">"{school.motto}"</div>}
         </div>
         {school.districtLogoDataUrl && <img src={school.districtLogoDataUrl} alt="" className="logo district-logo" />}

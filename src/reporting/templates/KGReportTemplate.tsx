@@ -58,6 +58,39 @@ function initialsOf(fullName: string): string {
     .join("");
 }
 
+/** The school's own report header text, shown above everything on every KG page (same text the
+ *  Primary/JHS cards print above their title). */
+function TopLine({ school }: { school: ReportSnapshot["school"] }) {
+  return school.reportHeader ? <div className="actrs-report-topline">{school.reportHeader}</div> : null;
+}
+
+/** The school's report footer text, printed at the bottom of every KG page. */
+function PageFooter({ school }: { school: ReportSnapshot["school"] }) {
+  return school.reportFooter ? <div className="actrs-report-footer">{school.reportFooter}</div> : null;
+}
+
+/** School contact details for the KG front page: location, Ghana Post GPS digital address, postal address,
+ *  telephone, email and website - the same details the Primary/JHS letterhead carries, plus GPS. */
+function SchoolContact({ school }: { school: ReportSnapshot["school"] }) {
+  const line1 = [
+    school.physicalAddress ? `Location: ${school.physicalAddress}` : "",
+    school.digitalAddress ? `GPS: ${school.digitalAddress}` : "",
+  ].filter(Boolean);
+  const line2 = [
+    school.postalAddress ? `Postal: ${school.postalAddress}` : "",
+    school.telephone ? `Tel: ${school.telephone}` : "",
+    school.email ? `Email: ${school.email}` : "",
+    school.website ? school.website : "",
+  ].filter(Boolean);
+  if (line1.length === 0 && line2.length === 0) return null;
+  return (
+    <div className="kg-cover-contact">
+      {line1.length > 0 && <div>{line1.join("  |  ")}</div>}
+      {line2.length > 0 && <div>{line2.join("  |  ")}</div>}
+    </div>
+  );
+}
+
 function IdentLine({ snapshot }: { snapshot: ReportSnapshot }) {
   const { student, term } = snapshot;
   return (
@@ -153,6 +186,7 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
     <>
       {/* ---------------- Page 1: Cover + Learner Information ---------------- */}
       <ReportPage settings={settings} school={school} isLastPage={false}>
+        <TopLine school={school} />
         {/* Letterhead banner in the school's two colours: district logo (logo only - no district
             name) on the left, the SCHOOL NAME in the middle, the school's own logo on the right. */}
         <div className="kg-cover-letterhead">
@@ -175,6 +209,8 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
             )}
           </div>
         </div>
+
+        <SchoolContact school={school} />
 
         <div className="kg-cover-titles">
           <div className="form-title">Kindergarten Learner's Report</div>
@@ -235,18 +271,22 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
           <KgLegend />
         </div>
         <div className="kg-cover-bottom-band" />
+        <PageFooter school={school} />
       </ReportPage>
 
       {/* ---------------- Page 2: first three learning areas ---------------- */}
       <ReportPage settings={settings} school={school} isLastPage={false}>
+        <TopLine school={school} />
         <IdentLine snapshot={snapshot} />
         {firstAreas.map((area, i) => (
           <LearningAreaBlock key={area.learningAreaId} area={area} accent={AREA_ACCENTS[i % AREA_ACCENTS.length]} />
         ))}
+        <PageFooter school={school} />
       </ReportPage>
 
       {/* ---------------- Page 3: remaining learning areas + comments + school info ---------------- */}
       <ReportPage settings={settings} school={school} isLastPage={isLastPage}>
+        <TopLine school={school} />
         <IdentLine snapshot={snapshot} />
         {restAreas.map((area, i) => (
           <LearningAreaBlock
@@ -285,7 +325,7 @@ export function KGReportTemplate({ snapshot, settings, isLastPage }: {
           headTeacherName={kgRemarks?.headTeacherName}
         />
         <VerifyQr verification={snapshot.verification} />
-        {school.reportFooter && <div className="actrs-report-footer">{school.reportFooter}</div>}
+        <PageFooter school={school} />
       </ReportPage>
     </>
   );

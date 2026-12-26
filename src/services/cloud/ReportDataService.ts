@@ -311,6 +311,8 @@ export async function buildClassSnapshots(classId: string, termId: string): Prom
     region: school?.region ?? "",
     postalAddress: school?.postal_address ?? undefined,
     digitalAddress: school?.digital_address ?? undefined,
+    physicalAddress: school?.physical_address ?? undefined,
+    website: school?.website ?? undefined,
     telephone: school?.telephone ?? undefined,
     email: school?.email ?? undefined,
     logoDataUrl: school?.logo_data_url ?? undefined,
