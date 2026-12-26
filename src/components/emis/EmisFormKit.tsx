@@ -29,6 +29,13 @@ export const EMIS_CSS = `
 .em-tbl tr.sub td{background:#eaf2fe;font-weight:800;color:#0a1f44}
 .em-tbl td:first-child{font-weight:700;width:120px}
 .em-sticky{position:sticky;bottom:0;background:rgba(255,255,255,.96);padding:10px 14px;border-radius:14px;box-shadow:0 -6px 20px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.em-pills{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.em-pill{border:1.5px solid #8aa0c8;background:#fff;color:#0a1f44;border-radius:999px;padding:7px 14px;font-weight:800;cursor:pointer;font-size:.95rem}
+.em-pill.on{background:linear-gradient(120deg,#1c6feb,#7a3fd6);color:#fff;border-color:transparent}
+.em-pill.ok{border-color:#1a8f4c}.em-pill.bad{border-color:#c0182d}
+.em-pill i{font-style:normal;margin-left:6px}
+.em-age td.in{width:34%}
+.em-warn{background:#fff4e0;border:1.5px solid #f0a500;color:#5a3a00;border-radius:12px;padding:10px 14px;margin:8px 0 12px;font-weight:600}
 @media(max-width:560px){.em-tbl td:first-child{width:70px}.em-tbl td.t,.em-tbl th.t{display:none}}
 `;
 

@@ -1,0 +1,54 @@
+/* EMIS dashboard + presentation: entrance motion, glowing rings, slideshow */
+@keyframes emisUp { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes emisPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.35); } 50% { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); } }
+@keyframes emisShimmer { to { background-position: 200% 0; } }
+@keyframes emisSlideIn { from { opacity: 0; transform: translateX(46px); } to { opacity: 1; transform: none; } }
+@keyframes emisSlideBack { from { opacity: 0; transform: translateX(-46px); } to { opacity: 1; transform: none; } }
+@keyframes emisRowIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.emis-in { animation: emisUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.emis-hero {
+  position: relative; overflow: hidden; border-radius: 18px; padding: 22px;
+  background: radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.35), transparent 45%), radial-gradient(circle at 95% 100%, rgba(34, 211, 238, 0.28), transparent 45%), rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+html[data-bs-theme="light"] .emis-hero { background: linear-gradient(135deg, #eef3ff, #f6f0ff); border-color: #b3bfcd; }
+.emis-stat { font-size: clamp(1.6rem, 3.2vw, 2.6rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
+.emis-stat-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.75; }
+.emis-ring { position: relative; display: inline-grid; place-items: center; }
+.emis-ring svg { transform: rotate(-90deg); overflow: visible; }
+.emis-ring .trk { stroke: rgba(128, 128, 128, 0.25); }
+.emis-ring .val { transition: stroke-dashoffset 1.3s cubic-bezier(0.2, 0.8, 0.2, 1); filter: drop-shadow(0 0 6px currentColor); }
+.emis-ring .mid { position: absolute; text-align: center; line-height: 1.1; }
+.emis-bar { background: rgba(128, 128, 128, 0.22); border-radius: 6px; height: 10px; overflow: hidden; }
+.emis-bar > i { display: block; height: 100%; border-radius: 6px; width: 0; transition: width 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); background-size: 200% 100%; animation: emisShimmer 3s linear infinite; }
+.emis-live { width: 10px; height: 10px; border-radius: 50%; background: #2fb36d; display: inline-block; animation: emisPulse 2s infinite; }
+
+/* ---------- presentation overlay ---------- */
+.emis-pres { position: fixed; inset: 0; z-index: 5000; color: #f4f6fa; font-family: "Segoe UI", Arial, sans-serif; overflow: hidden;
+  background: radial-gradient(circle at 15% 10%, rgba(139, 92, 246, 0.35), transparent 40%), radial-gradient(circle at 90% 90%, rgba(34, 211, 238, 0.25), transparent 42%), radial-gradient(circle at 80% 8%, rgba(236, 72, 153, 0.18), transparent 35%), #02030a; }
+.emis-pres .slide { position: absolute; inset: 0; padding: clamp(18px, 4vw, 54px) clamp(18px, 5vw, 72px) 84px; display: flex; flex-direction: column; overflow: auto; animation: emisSlideIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.emis-pres .slide.back { animation-name: emisSlideBack; }
+.emis-pres h1 { font-size: clamp(1.6rem, 4vw, 3rem); font-weight: 800; letter-spacing: -0.02em; margin: 0 0 6px; background: linear-gradient(90deg, #fff, #9fe7f5 60%, #c4b5fd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.emis-pres .sub { opacity: 0.75; margin-bottom: 20px; font-size: clamp(0.9rem, 1.6vw, 1.15rem); }
+.emis-pres .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 18px; }
+.emis-pres .tile { border-radius: 18px; padding: 18px 20px; background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(16px); animation: emisUp .7s both; animation-delay: calc(var(--i,0) * 90ms + 200ms); }
+.emis-pres .tile .big { font-size: clamp(2rem, 5vw, 3.6rem); font-weight: 800; line-height: 1; }
+.emis-pres .tile .lbl { text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; opacity: .75; margin-top: 6px; }
+.emis-pres table { width: 100%; border-collapse: collapse; font-size: clamp(.85rem, 1.7vw, 1.15rem); }
+.emis-pres th { text-align: right; font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; opacity: .7; padding: 8px 12px; }
+.emis-pres th:first-child, .emis-pres td:first-child { text-align: left; }
+.emis-pres td { text-align: right; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,.12); animation: emisRowIn .5s both; animation-delay: calc(var(--i,0) * 80ms + 250ms); }
+.emis-pres tr.tot td { font-weight: 800; border-top: 2px solid rgba(34,211,238,.6); }
+.emis-pres .good { color: #4ade80; } .emis-pres .bad { color: #fb7185; } .emis-pres .warn { color: #fbbf24; }
+.emis-pres .note { margin-top: 14px; opacity: .8; font-size: clamp(.85rem, 1.5vw, 1.05rem); border-left: 3px solid #22d3ee; padding-left: 12px; }
+.emis-pres .nav { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 22px; display: flex; align-items: center; gap: 12px; background: linear-gradient(0deg, rgba(0,0,0,.85), transparent); }
+.emis-pres .dots { display: flex; gap: 7px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.emis-pres .dots button { width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; background: rgba(255,255,255,.3); transition: all .25s; }
+.emis-pres .dots button.on { width: 28px; border-radius: 6px; background: linear-gradient(90deg, #22d3ee, #8b5cf6); }
+.emis-pres .pbtn { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; border-radius: 12px; padding: 8px 14px; font-weight: 700; }
+.emis-pres .pbtn:hover { background: rgba(255,255,255,.18); }
+.emis-pres .prog { position: absolute; top: 0; left: 0; height: 3px; background: linear-gradient(90deg, #22d3ee, #8b5cf6, #ec4899); transition: width .5s; }
+@media (prefers-reduced-motion: reduce) {
+  .emis-in, .emis-pres .slide, .emis-pres .tile, .emis-pres td, .emis-live, .emis-bar > i { animation: none !important; }
+  .emis-ring .val, .emis-bar > i { transition: none !important; }
+}

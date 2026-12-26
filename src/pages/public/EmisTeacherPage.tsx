@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { EmisService } from "@services/cloud/EmisService";
-import { ACADEMIC, PROFESSIONAL, PROF_STATUS, RANKS, SEX, STAFF_CLASSES, STAFF_LEVELS, STAFF_STATUS, TEACHER_TYPES, type EmisPublicInfo } from "@/lib/emisModel";
+import { ACADEMIC, OFFICE_RANK_CHOICES, PROFESSIONAL, PROF_STATUS, RANKS, SEX, STAFF_CLASSES, STAFF_LEVELS, STAFF_STATUS, TEACHER_TYPES, type EmisPublicInfo } from "@/lib/emisModel";
 import { EmisShell, Field } from "@components/emis/EmisFormKit";
 
 const EMPTY: Record<string, string> = {
   school_id: "", circuit: "", staff_id: "", name: "", dob: "", sex: "", type_of_teacher: "", status: "", level_taught: "", class_taught: "", subject_taught: "",
-  schedule: "", ssf_number: "", ntc_license: "", professional_status: "", first_appointment: "", date_posted: "", current_rank: "", effective_date: "",
+  schedule: "", ssf_number: "", ntc_license: "", professional_status: "", first_appointment: "", date_posted: "", current_rank: "", effective_date: "", date_assigned_head: "",
   highest_academic: "", academic_specialization: "", highest_professional: "", professional_specialization: "", additional_responsibility: "", contact: "",
   email: "", ghana_card: "", payslip_grade: "", grade_and_point: "", reposted: "", bank_name: "", account_number: "", branch: "", home_town: "",
 };
@@ -29,7 +29,7 @@ export function EmisTeacherPage() {
     EmisService.publicInfo(token).then((i) => setInfo(i.ok && i.kind === "teacher" ? i : { ok: false })).catch(() => setInfo({ ok: false }));
   }, [token]);
 
-  const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v, ...(k === "type_of_teacher" && v !== "HEADTEACHER" ? { date_assigned_head: "" } : {}) }));
 
   async function load() {
     setBusy(true); setLkMsg(null);
@@ -48,7 +48,7 @@ export function EmisTeacherPage() {
   async function submit() {
     setBusy(true); setErr(null);
     try {
-      const r = await EmisService.staffSave(token, { ...f, verify_phone: verifyPhone });
+      const r = await EmisService.staffSave(token, { ...f, date_assigned_head: f.type_of_teacher === "HEADTEACHER" ? f.date_assigned_head : "", verify_phone: verifyPhone });
       setDone(r); window.scrollTo(0, 0);
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not send. Please try again."); window.scrollTo(0, 0); }
     finally { setBusy(false); }
@@ -142,8 +142,9 @@ export function EmisTeacherPage() {
           {pick("professional_status", "Professional status", PROF_STATUS, true)}
           {date("first_appointment", "First appointment date", true)}
           {date("date_posted", "Date posted to current station", true)}
-          {pick("current_rank", "Current rank", RANKS, true)}
-          {date("effective_date", "Effective date (of rank)")}
+          {pick("current_rank", "Current rank", level === "DEO" ? OFFICE_RANK_CHOICES : RANKS, true)}
+          {date("effective_date", "Date promoted to current rank (effective date)")}
+          {f.type_of_teacher === "HEADTEACHER" && date("date_assigned_head", "Date assigned as head teacher")}
           {text("payslip_grade", "Current grade on payslip (e.g. PSH16)", isPublic)}
           {text("grade_and_point", "Grade and point (e.g. PSH16 point 3)", isPublic)}
           {pick("reposted", "Reposted in previous academic year(s)?", ["YES", "NO"])}
