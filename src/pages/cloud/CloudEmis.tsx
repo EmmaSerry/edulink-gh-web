@@ -112,7 +112,7 @@ function Overview({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) 
 
       {sent.some((v) => v.ret!.x?.baseline === "YES") && (
         <div className="alert alert-info py-2 small emis-in">
-          <b>{sent.filter((v) => v.ret!.x?.baseline === "YES").length}</b> of the {sent.length} returns are still the <b>baseline data</b> loaded from the district's RSC and GSFP files. <b>{sent.filter((v) => v.ret!.x?.baseline !== "YES").length}</b> have been confirmed or updated by the schools themselves.
+          <b>{sent.filter((v) => v.ret!.x?.baseline === "YES").length}</b> of the {sent.length} returns are still the <b>baseline data</b> loaded from the district's RSC and GSFP files and the district school census. <b>{sent.filter((v) => v.ret!.x?.baseline !== "YES").length}</b> have been confirmed or updated by the schools themselves.
         </div>
       )}
       <div className="row g-3 mb-3">
