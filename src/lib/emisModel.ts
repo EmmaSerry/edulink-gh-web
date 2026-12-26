@@ -205,3 +205,11 @@ export const SHS_MOVES: { key: string; label: string }[] = [
   { key: "rep", label: "Students REPEATING a grade this year" },
   { key: "att", label: "Total students' attendance in February" },
 ];
+export const SHS_PROGRAMMES: { key: string; label: string }[] = [
+  { key: "sci", label: "Science" }, { key: "agr", label: "Agriculture" }, { key: "bus", label: "Business" },
+  { key: "art", label: "General Arts" }, { key: "lan", label: "Language" }, { key: "hec", label: "Home Economics" },
+];
+export const progKey = (prog: string, grade: string, sex: "b" | "g") => `prog_${prog}_${grade}_${sex}`;
+export function progGradeTotal(n: Record<string, number | string | undefined>, grade: string, sex: "b" | "g"): number {
+  return SHS_PROGRAMMES.reduce((a, p) => a + (Number(n[progKey(p.key, grade, sex)]) || 0), 0);
+}

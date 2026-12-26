@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { downloadCsv } from "@/lib/csvExport";
 import { EmisService, type EmisLink } from "@services/cloud/EmisService";
-import { SHS_AGES, SHS_GRADES, SHS_MOVES, shsAgeKey, shsAgeLabel, AGE_CLASSES, AGE_ROWS, CIRCUITS, CLASSES, LEVELS, OFFICIAL_AGE, STAFF_CLASSES_GRID, ageLabel, ageOn, mask, pct, teachersBy, type EmisSchool, type SchoolReturn, type StaffRow } from "@/lib/emisModel";
+import { type Level, SHS_PROGRAMMES, progKey, SHS_AGES, SHS_GRADES, SHS_MOVES, shsAgeKey, shsAgeLabel, AGE_CLASSES, AGE_ROWS, CIRCUITS, CLASSES, LEVELS, OFFICIAL_AGE, STAFF_CLASSES_GRID, ageLabel, ageOn, mask, pct, teachersBy, type EmisSchool, type SchoolReturn, type StaffRow } from "@/lib/emisModel";
 import { DEFAULT_SEATS, toBaseline, type Baseline, ageGrid, agg, buildViews, byCircuit, byStatus, facilities, gpi, ptr, staffStats, type Seats, type SchoolView } from "@/lib/emisStats";
 import { downloadAgeWorkbook, downloadGsfpWorkbook, downloadRscWorkbook } from "@/lib/emisExports";
 import { EmisExplorer } from "@components/emis/EmisExplorer";
@@ -86,27 +86,66 @@ export function CloudEmis() {
 
 /* ================================================================= OVERVIEW */
 function Overview({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) {
-  const sent = views.filter((v) => v.ret);
-  const out = views.filter((v) => !v.ret).sort((a, b) => a.school.name.localeCompare(b.school.name));
-  const all = agg(views), pub = agg(views.filter((v) => v.status === "public")), priv = agg(views.filter((v) => v.status === "private"));
-  const learners = LEVELS.reduce((a, l) => a + all.levels[l.key].b + all.levels[l.key].g, 0);
-  const girls = LEVELS.reduce((a, l) => a + all.levels[l.key].g, 0);
-  const teachers = LEVELS.reduce((a, l) => a + all.levels[l.key].m + all.levels[l.key].f, 0);
-  const prof = LEVELS.reduce((a, l) => a + all.levels[l.key].prof, 0);
-  const circ = byCircuit(views);
+  const [fStatus, setFStatus] = useState<"" | "public" | "private">("");
+  const [fLevels, setFLevels] = useState<Level[]>([]);
+  const [fSex, setFSex] = useState<"" | "b" | "g">("");
+  const [fCirc, setFCirc] = useState<string[]>([]);
+  const [showCirc, setShowCirc] = useState(false);
+  const filtered = !!(fStatus || fLevels.length || fSex || fCirc.length);
+  const lv = fLevels.length ? LEVELS.filter((l) => fLevels.includes(l.key)) : LEVELS;
+  const base = views.filter((v) => !fCirc.length || fCirc.includes(v.circuit));
+  const fv = base.filter((v) => (!fStatus || v.status === fStatus) && (!fLevels.length || !v.ret || fLevels.some((l) => v.levels[l])));
+  const sent = fv.filter((v) => v.ret);
+  const out = fv.filter((v) => !v.ret).sort((a, b) => a.school.name.localeCompare(b.school.name));
+  const all = agg(fv), pub = agg(fv.filter((v) => v.status === "public")), priv = agg(fv.filter((v) => v.status === "private"));
+  const sexL = (x: { b: number; g: number }) => (fSex === "b" ? x.b : fSex === "g" ? x.g : x.b + x.g);
+  const sexT = (x: { m: number; f: number }) => (fSex === "b" ? x.m : fSex === "g" ? x.f : x.m + x.f);
+  const learners = lv.reduce((a, l) => a + sexL(all.levels[l.key]), 0);
+  const learnersAll = lv.reduce((a, l) => a + all.levels[l.key].b + all.levels[l.key].g, 0);
+  const girls = lv.reduce((a, l) => a + all.levels[l.key].g, 0);
+  const teachers = lv.reduce((a, l) => a + sexT(all.levels[l.key]), 0);
+  const teachersAll = lv.reduce((a, l) => a + all.levels[l.key].m + all.levels[l.key].f, 0);
+  const prof = lv.reduce((a, l) => a + all.levels[l.key].prof, 0);
+  const nursery = fLevels.length ? 0 : fSex === "b" ? all.nur.b : fSex === "g" ? all.nur.g : all.nur.b + all.nur.g;
+  const baseAll = agg(base), basePriv = agg(base.filter((v) => v.status === "private"));
+  const privShare = pct(lv.reduce((a, l) => a + basePriv.levels[l.key].b + basePriv.levels[l.key].g, 0), lv.reduce((a, l) => a + baseAll.levels[l.key].b + baseAll.levels[l.key].g, 0));
+  const circ = byCircuit(fv);
   const copy = () => navigator.clipboard?.writeText(out.map((v) => `${v.school.name} (${v.school.status})`).join("\n"));
-  const lvlRows = LEVELS.map((l) => { const x = all.levels[l.key]; const t = x.m + x.f; return { l, learners: x.b + x.g, girls: x.g, teachers: t, prof: x.prof, p: ptr(x.b + x.g, t) }; });
+  const lvlRows = lv.map((l) => { const x = all.levels[l.key]; const t = x.m + x.f; return { l, learners: sexL(x), girls: x.g, all: x.b + x.g, teachers: sexT(x), prof: x.prof, p: ptr(x.b + x.g, t), tAll: t }; });
   const maxL = Math.max(1, ...lvlRows.map((r) => r.learners));
   const std: Record<string, number> = { kg: 35, pri: 35, jhs: 30, shs: 25 };
+  const reset = () => { setFStatus(""); setFLevels([]); setFSex(""); setFCirc([]); };
+  const seg = <T extends string>(val: T, cur: T, on: (v: T) => void, label: string) => (
+    <button key={val} type="button" className={`btn btn-sm ${cur === val ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => on(val)}>{label}</button>
+  );
+  const summary = [fStatus ? (fStatus === "public" ? "Public schools" : "Private schools") : "All schools", fLevels.length ? lv.map((l) => l.label).join(" + ") : "All levels", fSex ? (fSex === "b" ? "Boys / male teachers" : "Girls / female teachers") : "Male and female", fCirc.length ? `${fCirc.length} circuit${fCirc.length > 1 ? "s" : ""}` : "All circuits"].join(" · ");
   return (
     <>
+      <div className="actrs-card p-3 mb-3 no-print">
+        <div className="d-flex flex-wrap align-items-center gap-3">
+          <div className="d-flex align-items-center gap-1"><span className="small text-muted me-1">Schools</span>{seg<"" | "public" | "private">("", fStatus, setFStatus, "All")}{seg<"" | "public" | "private">("public", fStatus, setFStatus, "Public")}{seg<"" | "public" | "private">("private", fStatus, setFStatus, "Private")}</div>
+          <div className="d-flex align-items-center gap-1 flex-wrap"><span className="small text-muted me-1">Level</span>
+            <button type="button" className={`btn btn-sm ${fLevels.length === 0 ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => setFLevels([])}>All</button>
+            {LEVELS.map((l) => <button key={l.key} type="button" className={`btn btn-sm ${fLevels.includes(l.key) ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => setFLevels(fLevels.includes(l.key) ? fLevels.filter((x) => x !== l.key) : [...fLevels, l.key])}>{l.label}</button>)}</div>
+          <div className="d-flex align-items-center gap-1"><span className="small text-muted me-1">Sex</span>{seg<"" | "b" | "g">("", fSex, setFSex, "All")}{seg<"" | "b" | "g">("b", fSex, setFSex, "Male")}{seg<"" | "b" | "g">("g", fSex, setFSex, "Female")}</div>
+          <button type="button" className={`btn btn-sm ${fCirc.length ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => setShowCirc(!showCirc)}>Circuits{fCirc.length ? ` (${fCirc.length})` : ""} {showCirc ? "▴" : "▾"}</button>
+          {filtered && <button type="button" className="btn btn-sm btn-outline-danger ms-auto" onClick={reset}>Clear filters</button>}
+        </div>
+        {showCirc && (
+          <div className="d-flex flex-wrap gap-1 mt-2">
+            {CIRCUITS.map((c) => <button key={c} type="button" className={`btn btn-sm ${fCirc.includes(c) ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => setFCirc(fCirc.includes(c) ? fCirc.filter((x) => x !== c) : [...fCirc, c])}>{c}</button>)}
+          </div>
+        )}
+        <div className="small text-muted mt-2">Showing: <b>{summary}</b> — {fv.length} school{fv.length === 1 ? "" : "s"}{fSex ? ". Trained %, girls % and learners per teacher use both sexes." : ""}</div>
+      </div>
+
       <div className="emis-hero mb-3 emis-in">
         <div className="d-flex align-items-center gap-2 mb-3"><span className="emis-live" /><span className="small text-uppercase" style={{ letterSpacing: ".12em" }}>Live from the school and teacher links</span></div>
         <div className="row g-3 align-items-center">
-          <div className="col-6 col-lg-3"><div className="emis-stat-label">Schools returned</div><div className="emis-stat"><CountUp value={sent.length} /> <span className="fs-5 opacity-75">/ {views.length}</span></div></div>
-          <div className="col-6 col-lg-3"><div className="emis-stat-label">Learners</div><div className="emis-stat"><CountUp value={learners} /></div><div className="small opacity-75">+ <CountUp value={all.nur.b + all.nur.g} /> nursery/creche</div></div>
-          <div className="col-6 col-lg-3"><div className="emis-stat-label">Teachers at post</div><div className="emis-stat"><CountUp value={teachers} /></div><div className="small opacity-75">{n0(staff.length)} individual records received</div></div>
-          <div className="col-6 col-lg-3"><div className="emis-stat-label">Learners per teacher</div><div className="emis-stat"><CountUp value={ptr(learners, teachers)} decimals={1} /></div></div>
+          <div className="col-6 col-lg-3"><div className="emis-stat-label">Schools returned</div><div className="emis-stat"><CountUp value={sent.length} /> <span className="fs-5 opacity-75">/ {fv.length}</span></div></div>
+          <div className="col-6 col-lg-3"><div className="emis-stat-label">{fSex === "b" ? "Boys" : fSex === "g" ? "Girls" : "Learners"}</div><div className="emis-stat"><CountUp value={learners} /></div>{nursery > 0 && <div className="small opacity-75">+ <CountUp value={nursery} /> nursery/creche</div>}</div>
+          <div className="col-6 col-lg-3"><div className="emis-stat-label">{fSex === "b" ? "Male teachers" : fSex === "g" ? "Female teachers" : "Teachers at post"}</div><div className="emis-stat"><CountUp value={teachers} /></div><div className="small opacity-75">{n0(staff.length)} individual records received</div></div>
+          <div className="col-6 col-lg-3"><div className="emis-stat-label">Learners per teacher</div><div className="emis-stat"><CountUp value={ptr(learnersAll, teachersAll)} decimals={1} /></div></div>
         </div>
       </div>
 
@@ -117,10 +156,10 @@ function Overview({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) 
       )}
       <div className="row g-3 mb-3">
         {[
-          { t: "Returns received", v: pct(sent.length, views.length), c: "#4ade80", s: `${sent.length} of ${views.length} schools` },
-          { t: "Girls", v: pct(girls, learners), c: "#ec4899", s: "of all learners" },
-          { t: "Teachers trained", v: pct(prof, teachers), c: "#22d3ee", s: "professional" },
-          { t: "Private schools' share", v: pct(LEVELS.reduce((a, l) => a + priv.levels[l.key].b + priv.levels[l.key].g, 0), learners), c: "#f59e0b", s: "of learners" },
+          { t: "Returns received", v: pct(sent.length, fv.length), c: "#4ade80", s: `${sent.length} of ${fv.length} schools` },
+          { t: "Girls", v: pct(girls, learnersAll), c: "#ec4899", s: "of learners shown" },
+          { t: "Teachers trained", v: pct(prof, teachersAll), c: "#22d3ee", s: "professional" },
+          { t: "Private schools' share", v: privShare, c: "#f59e0b", s: "of learners shown" },
         ].map((r, k) => (
           <div className="col-6 col-lg-3" key={r.t}>
             <div className="actrs-card p-3 h-100 text-center emis-in" style={{ ["--i" as string]: k + 1 }}>
@@ -138,8 +177,8 @@ function Overview({ views, staff }: { views: SchoolView[]; staff: StaffRow[] }) 
               <div className="d-flex justify-content-between"><span className="fw-semibold">{r.l.label}</span><span className="small text-muted">{r.l.key === "kg" ? "nursery excluded" : ""}</span></div>
               <div className="emis-stat my-1"><CountUp value={r.learners} /></div>
               <Bar value={r.learners} max={maxL} />
-              <div className="small mt-2 d-flex justify-content-between"><span>{r.teachers} teachers</span><span>{r.teachers ? pct(r.prof, r.teachers) : 0}% trained</span></div>
-              <div className="small d-flex justify-content-between"><span>Girls {pct(r.girls, r.learners)}%</span>
+              <div className="small mt-2 d-flex justify-content-between"><span>{r.teachers} {fSex === "b" ? "male " : fSex === "g" ? "female " : ""}teachers</span><span>{r.tAll ? pct(r.prof, r.tAll) : 0}% trained</span></div>
+              <div className="small d-flex justify-content-between"><span>Girls {pct(r.girls, r.all)}%</span>
                 <span className={r.p > std[r.l.key] ? "text-danger fw-semibold" : "text-success"}>{r.p ? `${r.p.toFixed(1)} : 1` : "-"}</span></div>
             </div>
           </div>
@@ -581,11 +620,11 @@ function AgeProfile({ views, period }: { views: SchoolView[]; period: string }) 
 
 /* ================================================================= SENIOR HIGH SCHOOLS */
 function ShsProfile({ views }: { views: SchoolView[] }) {
-  const shs = views.filter((v) => v.ret && (v.ret.x?.shs === "YES" || Object.keys(v.ret.n).some((k) => k.startsWith("sa_"))));
+  const shs = views.filter((v) => v.ret && (v.ret.x?.shs === "YES" || Object.keys(v.ret.n).some((k) => k.startsWith("sa_") || k.startsWith("prog_"))));
   if (shs.length === 0) return null;
   const sum = (k: string) => shs.reduce((a, v) => a + (v.ret!.n[k] ?? 0), 0);
   const grade = (g: string, sx: "b" | "g") => SHS_AGES.reduce((a, ag) => a + sum(shsAgeKey(g, ag, sx)), 0);
-  const boys = SHS_GRADES.reduce((a, g) => a + grade(g.key, "b"), 0), girls = SHS_GRADES.reduce((a, g) => a + grade(g.key, "g"), 0);
+  const boys = SHS_GRADES.reduce((a, g) => a + shs.reduce((x, v) => x + (v.ret!.n[`${g.key}_b`] ?? 0), 0), 0), girls = SHS_GRADES.reduce((a, g) => a + shs.reduce((x, v) => x + (v.ret!.n[`${g.key}_g`] ?? 0), 0), 0);
   const max = Math.max(1, ...SHS_AGES.flatMap((ag) => SHS_GRADES.map((g) => sum(shsAgeKey(g.key, ag, "b")) + sum(shsAgeKey(g.key, ag, "g")))));
   return (
     <Section title={`Senior High Schools (${shs.length})`} i={11}>
@@ -595,7 +634,7 @@ function ShsProfile({ views }: { views: SchoolView[] }) {
         <div className="col-6 col-lg-3"><Kpi label="Green / Gold track" value={`${n0(["day_b", "day_g", "brd_b", "brd_g"].reduce((a, k) => a + sum(`trk_green_${k}`), 0))} / ${n0(["day_b", "day_g", "brd_b", "brd_g"].reduce((a, k) => a + sum(`trk_gold_${k}`), 0))}`} sub="Forms 1 and 2" i={2} /></div>
         <div className="col-6 col-lg-3"><Kpi label="Girls who got pregnant" value={SHS_GRADES.reduce((a, g) => a + sum(`preg_${g.key}`), 0)} sub={`${SHS_GRADES.reduce((a, g) => a + sum(`pregret_${g.key}`), 0)} came back`} i={3} /></div>
       </div>
-      <div className="table-responsive"><table className="table table-sm text-center mb-3" style={{ fontSize: ".85rem" }}>
+      {max > 0 && <div className="table-responsive"><table className="table table-sm text-center mb-3" style={{ fontSize: ".85rem" }}>
         <thead><tr><th className="text-start" rowSpan={2}>Age</th>{SHS_GRADES.map((g) => <th key={g.key} colSpan={2}>{g.label}</th>)}</tr><tr>{SHS_GRADES.map((g) => <Fragment key={g.key}><th>M</th><th>F</th></Fragment>)}</tr></thead>
         <tbody>
           {SHS_AGES.map((ag) => (
@@ -603,6 +642,12 @@ function ShsProfile({ views }: { views: SchoolView[] }) {
               {SHS_GRADES.map((g) => (["b", "g"] as const).map((sx) => { const t = sum(shsAgeKey(g.key, ag, sx)); return <td key={g.key + sx} style={t ? { background: `rgba(139,92,246,${0.12 + 0.5 * (t / max)})`, fontWeight: 600 } : undefined}>{t || ""}</td>; }))}</tr>
           ))}
           <tr className="fw-bold"><td className="text-start">Total</td>{SHS_GRADES.map((g) => <Fragment key={g.key}><td>{grade(g.key, "b")}</td><td>{grade(g.key, "g")}</td></Fragment>)}</tr>
+        </tbody></table></div>}
+      <div className="table-responsive mb-3"><table className="table table-sm text-center mb-0" style={{ fontSize: ".85rem" }}>
+        <thead><tr><th className="text-start" rowSpan={2}>Programme</th>{SHS_GRADES.map((g) => <th key={g.key} colSpan={2}>{g.label}</th>)}<th rowSpan={2}>Total</th></tr><tr>{SHS_GRADES.map((g) => <Fragment key={g.key}><th>M</th><th>F</th></Fragment>)}</tr></thead>
+        <tbody>
+          {SHS_PROGRAMMES.map((p) => { const cells = SHS_GRADES.map((g) => [sum(progKey(p.key, g.key, "b")), sum(progKey(p.key, g.key, "g"))]); return (
+            <tr key={p.key}><td className="text-start">{p.label}</td>{cells.map((c, i) => <Fragment key={i}><td>{c[0]}</td><td>{c[1]}</td></Fragment>)}<td className="fw-semibold">{cells.reduce((a, c) => a + c[0] + c[1], 0)}</td></tr>); })}
         </tbody></table></div>
       <div className="table-responsive"><table className="table table-sm mb-0">
         <thead><tr><th>Attendance and movement</th>{SHS_GRADES.map((g) => <th key={g.key} className="text-end">{g.label}</th>)}<th className="text-end">Total</th></tr></thead>

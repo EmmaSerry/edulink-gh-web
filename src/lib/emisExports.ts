@@ -5,7 +5,7 @@
  * Built from the school returns and staff records; formulas (totals) are live in Excel.
  */
 import { downloadBook, Sheet, colName, type St } from "@components/census/xlsxBook";
-import { AGE_CLASSES, AGE_ROWS, LEVELS, SHS_AGES, SHS_GRADES, SHS_MOVES, shsAgeKey, shsAgeLabel, OFFICE_ROWS, OFFICIAL_AGE, RSC_RANKS, ageKey, ageLabel, officeRowIndex, type Level, type StaffRow } from "./emisModel";
+import { AGE_CLASSES, AGE_ROWS, LEVELS, SHS_AGES, SHS_GRADES, SHS_MOVES, SHS_PROGRAMMES, progKey, shsAgeKey, shsAgeLabel, OFFICE_ROWS, OFFICIAL_AGE, RSC_RANKS, ageKey, ageLabel, officeRowIndex, type Level, type StaffRow } from "./emisModel";
 import { officeIsBaseline, schoolRankCounts, type Baseline, type SchoolView } from "./emisStats";
 
 const BLACK = "#000000";
@@ -353,6 +353,16 @@ export function downloadAgeWorkbook(o: ExportOpts) {
     sh.set(r, 1, { v: "Total", s: TOT });
     for (let c = 2; c <= 9; c++) sh.set(r, c, { f: `SUM(${colName(c)}4:${colName(c)}${r - 1})`, s: TOT });
     r += 2;
+    sh.merge(r, 1, r + 1, 1, { v: "Enrolment by programme", s: H });
+    [...SHS_GRADES, { key: "t", label: "Total" }].forEach((g, i) => { sh.merge(r, 2 + i * 2, r, 3 + i * 2, { v: g.label, s: H }); sh.set(r + 1, 2 + i * 2, { v: "M", s: H }); sh.set(r + 1, 3 + i * 2, { v: "F", s: H }); });
+    SHS_PROGRAMMES.forEach((p, pi) => {
+      const rr = r + 2 + pi;
+      sh.set(rr, 1, { v: p.label, s: D });
+      SHS_GRADES.forEach((g, i) => { sh.set(rr, 2 + i * 2, { v: sum(progKey(p.key, g.key, "b")), s: DC }); sh.set(rr, 3 + i * 2, { v: sum(progKey(p.key, g.key, "g")), s: DC }); });
+      sh.set(rr, 8, { f: `B${rr}+D${rr}+F${rr}`, s: TOT }); sh.set(rr, 9, { f: `C${rr}+E${rr}+G${rr}`, s: TOT });
+    });
+    r += 2 + SHS_PROGRAMMES.length;
+    r += 1;
     sh.set(r, 1, { v: "8.3 Tracks (Form 1 and 2)", s: H }); ["Day M", "Day F", "Boarding M", "Boarding F"].forEach((l, i) => sh.set(r, 2 + i, { v: l, s: H }));
     sh.heights.set(r, 30);
     (["green", "gold"] as const).forEach((t, i) => {

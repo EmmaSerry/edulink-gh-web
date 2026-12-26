@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { SHS_AGES, SHS_GRADES, SHS_MOVES, shsAgeKey, shsAgeLabel, shsGradeTotal } from "@/lib/emisModel";
+import { SHS_AGES, SHS_GRADES, SHS_MOVES, SHS_PROGRAMMES, progGradeTotal, progKey, shsAgeKey, shsAgeLabel, shsGradeTotal } from "@/lib/emisModel";
 import { Field, NumInput, toInt } from "./EmisFormKit";
 
 /** The Senior High School part of the school form (follows the district's SHS census template). */
@@ -8,6 +8,27 @@ export function EmisShsCard({ n, set }: { n: Record<string, string>; set: (k: st
   const sum = (keys: string[]) => keys.reduce((a, k) => a + toInt(n[k]), 0);
   return (
     <>
+      <div className="em-card">
+        <h2>Enrolment by programme</h2>
+        <p className="em-hint">Number of students in each programme (learning area), by year. If you do not fill the age table below, these totals become the school's enrolment.</p>
+        <div style={{ overflowX: "auto" }}>
+          <table className="em-tbl">
+            <thead>
+              <tr><th rowSpan={2}>Programme</th>{SHS_GRADES.map((g) => <th key={g.key} colSpan={2} style={{ textAlign: "center" }}>{g.label}</th>)}</tr>
+              <tr>{SHS_GRADES.map((g) => <Fragment key={g.key}><th>M</th><th>F</th></Fragment>)}</tr>
+            </thead>
+            <tbody>
+              {SHS_PROGRAMMES.map((p) => (
+                <tr key={p.key}><td>{p.label}</td>
+                  {SHS_GRADES.map((g) => <Fragment key={g.key}><td>{inp(progKey(p.key, g.key, "b"), `${p.label} ${g.label} male`)}</td><td>{inp(progKey(p.key, g.key, "g"), `${p.label} ${g.label} female`)}</td></Fragment>)}
+                </tr>
+              ))}
+              <tr className="sub"><td>Total</td>{SHS_GRADES.map((g) => <Fragment key={g.key}><td>{progGradeTotal(n, g.key, "b")}</td><td>{progGradeTotal(n, g.key, "g")}</td></Fragment>)}</tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="em-card">
         <h2>8. Enrolment by age and sex</h2>
         <p className="em-hint">Type the number of boys (M) and girls (F) of each age in SH1, SH2 and SH3. The totals are worked out for you and become the school's enrolment.</p>

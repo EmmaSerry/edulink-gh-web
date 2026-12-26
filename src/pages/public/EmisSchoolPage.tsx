@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { EmisService } from "@services/cloud/EmisService";
-import { AGE_CLASSES, CLASSES, LEVELS, SHS_GRADES, SHS_NAME_RE, STAFF_CLASSES_GRID, ageClassTotal, ageKey, ageLabel, shsGradeTotal, type EmisPublicInfo, type Level } from "@/lib/emisModel";
+import { AGE_CLASSES, CLASSES, LEVELS, SHS_GRADES, SHS_NAME_RE, STAFF_CLASSES_GRID, ageClassTotal, ageKey, ageLabel, progGradeTotal, shsGradeTotal, type EmisPublicInfo, type Level } from "@/lib/emisModel";
 import { EmisShsCard } from "@components/emis/EmisShsCard";
 import { EmisShell, Field, NumInput, toInt } from "@components/emis/EmisFormKit";
 
@@ -88,7 +88,7 @@ export function EmisSchoolPage() {
     try {
       const nums: Record<string, number> = {};
       Object.entries(n).forEach(([k, v]) => { if (v !== "") nums[k] = Number(v); });
-      if (shs) SHS_GRADES.forEach((g) => (["b", "g"] as const).forEach((sx) => { nums[`${g.key}_${sx}`] = shsGradeTotal(n, g.key, sx); }));
+      if (shs) SHS_GRADES.forEach((g) => (["b", "g"] as const).forEach((sx) => { const t = shsGradeTotal(n, g.key, sx) || progGradeTotal(n, g.key, sx); if (t > 0 || n[`${g.key}_${sx}`] === undefined) nums[`${g.key}_${sx}`] = t; }));
       const extra: Record<string, string> = {};
       X_KEYS.forEach((k) => { if (x[k]) extra[k] = x[k]; });
       const r = await EmisService.schoolSave(token, { ...t, school_id: schoolId, n: nums, x: extra, verify_phone: verify });
