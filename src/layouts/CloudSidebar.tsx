@@ -64,6 +64,7 @@ interface NavItem {
   /** District school census: only shown to a district/platform admin who
    *  actually has census data loaded (the database decides). */
   censusOnly?: boolean;
+  performanceOnly?: boolean;
 }
 
 type GroupKey = "assess" | "comms" | "district" | "finance" | "people" | "reports" | "super" | "system";
@@ -115,6 +116,7 @@ const NAV_ITEMS: NavItem[] = [
   { group: "people", path: "/students", label: "Students", icon: "bi-people" },
 
   // Reports & statistics
+  { group: "reports", path: "/performance", label: "Performance analysis", icon: "bi-graph-up-arrow", performanceOnly: true },
   { group: "reports", path: "/reports", label: "Reports", icon: "bi-file-earmark-text" },
   { group: "reports", path: "/reports/sample", label: "Sample report", icon: "bi-file-earmark-ruled", reportSampleOnly: true },
   { group: "reports", path: "/statistics", label: "Statistics", icon: "bi-bar-chart-line" },
@@ -181,6 +183,7 @@ export function CloudSidebar() {
   const isSubscriptionSubmitter = !!profile && SUBSCRIPTION_SUBMIT_ROLES.includes(profile.role);
 
   const items = NAV_ITEMS.filter((item) => {
+    if (item.performanceOnly) return !!profile && ["school_admin", "teacher"].includes(profile.role);
     if (item.censusOnly) return isDistrictAdmin && hasCensus;
     if (item.attendanceReportsOnly)
       return !!profile && ["teacher", "school_admin", "district_admin", "platform_admin"].includes(profile.role);

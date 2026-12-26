@@ -32,6 +32,7 @@ import { CloudSubscriptionApproval } from "@pages/cloud/CloudSubscriptionApprova
 import { CloudSubscriptionStatus } from "@pages/cloud/CloudSubscriptionStatus";
 import { CloudTrainingAdmin } from "@pages/cloud/CloudTrainingAdmin";
 import { CloudDistrictAdmins } from "@pages/cloud/CloudDistrictAdmins";
+import { CloudPerformance } from "@pages/cloud/CloudPerformance";
 import { CloudStatistics } from "@pages/cloud/CloudStatistics";
 import { CloudSendDetails } from "@pages/cloud/CloudSendDetails";
 import { CloudSchoolAccounts } from "@pages/cloud/CloudSchoolAccounts";
@@ -102,6 +103,7 @@ export default function App() {
         >
           <Route path="/dashboard" element={<CloudDashboard />} />
           <Route path="/students" element={<CloudStudents />} />
+          <Route path="/performance" element={<CloudPerformance />} />
           <Route path="/statistics" element={<CloudStatistics />} />
           <Route
             path="/send-details"
