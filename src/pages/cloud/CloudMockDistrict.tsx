@@ -52,7 +52,7 @@ export function CloudMockDistrict() {
   const schoolOptions = view.map((v) => ({ id: v.schoolId, name: v.schoolName }));
 
   return (
-    <div>
+    <div className="mock-page">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <h4 className="mb-0">Mock Exams: district view</h4>

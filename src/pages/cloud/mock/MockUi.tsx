@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Tone } from "@/mock/mockAnalysis";
+import "@styles/mock-ui.css";
 
 export const TONE_COLOR: Record<Tone, { bg: string; fg: string; border: string; icon: string }> = {
   good: { bg: "#e8f6ee", fg: "#146c43", border: "#a3d9b9", icon: "▲" },
@@ -19,21 +20,16 @@ export function ToneBadge({ tone, children }: { tone: Tone; children: ReactNode 
 
 /** A big plain-language card: a label, one headline number, a traffic-light word and one sentence. */
 export function VerdictCard({ label, value, tone, word, sentence }: { label: string; value: string | number; tone: Tone; word: string; sentence: string }) {
-  const c = TONE_COLOR[tone];
   return (
     <div className="col-12 col-md-6 col-xl-3">
-      <div className="card h-100" style={{ borderColor: c.border, background: c.bg }}>
+      <div className={`card h-100 mock-verdict tone-${tone}`}>
         <div className="card-body">
-          <div className="small" style={{ color: c.fg, fontWeight: 600 }}>
-            {label}
-          </div>
-          <div style={{ fontSize: "2rem", fontWeight: 700, lineHeight: 1.1, color: c.fg }}>{value}</div>
+          <div className="small mv-label">{label}</div>
+          <div className="mv-value">{value}</div>
           <div className="mt-1">
             <ToneBadge tone={tone}>{word}</ToneBadge>
           </div>
-          <div className="small mt-2" style={{ color: "#333" }}>
-            {sentence}
-          </div>
+          <div className="small mt-2 mv-sentence">{sentence}</div>
         </div>
       </div>
     </div>

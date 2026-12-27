@@ -1,0 +1,34 @@
+/* Mock Exams screens: clear text in BOTH light and dark mode. */
+.mock-verdict { border: 1px solid; }
+.mock-verdict .mv-label { font-weight: 600; }
+.mock-verdict .mv-value { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+.mock-verdict .mv-sentence { color: #333; }
+.mock-verdict.tone-good { background: #e8f6ee; border-color: #a3d9b9; } .mock-verdict.tone-good .mv-label, .mock-verdict.tone-good .mv-value { color: #146c43; }
+.mock-verdict.tone-ok   { background: #fff6dd; border-color: #f1d98a; } .mock-verdict.tone-ok .mv-label, .mock-verdict.tone-ok .mv-value { color: #8a6100; }
+.mock-verdict.tone-bad  { background: #fdeaea; border-color: #f0b1b1; } .mock-verdict.tone-bad .mv-label, .mock-verdict.tone-bad .mv-value { color: #a52a2a; }
+.mock-verdict.tone-na   { background: #eef0f3; border-color: #d3d8de; } .mock-verdict.tone-na .mv-label, .mock-verdict.tone-na .mv-value { color: #5b6470; }
+
+/* ---- dark mode ---- */
+html[data-bs-theme="dark"] .mock-verdict { backdrop-filter: none; }
+html[data-bs-theme="dark"] .mock-verdict .mv-sentence { color: #e6ebf3; }
+html[data-bs-theme="dark"] .mock-verdict .mv-label { font-size: 0.95rem; }
+html[data-bs-theme="dark"] .mock-verdict.tone-good { background: #0f2e22; border-color: #3fa37a; }
+html[data-bs-theme="dark"] .mock-verdict.tone-ok   { background: #33290c; border-color: #c9a23a; }
+html[data-bs-theme="dark"] .mock-verdict.tone-bad  { background: #3a1517; border-color: #d96b6b; }
+html[data-bs-theme="dark"] .mock-verdict.tone-na   { background: #1d2431; border-color: #6b7a90; }
+html[data-bs-theme="dark"] .mock-verdict.tone-good .mv-label, html[data-bs-theme="dark"] .mock-verdict.tone-good .mv-value { color: #7ef0b4; }
+html[data-bs-theme="dark"] .mock-verdict.tone-ok   .mv-label, html[data-bs-theme="dark"] .mock-verdict.tone-ok   .mv-value { color: #ffd966; }
+html[data-bs-theme="dark"] .mock-verdict.tone-bad  .mv-label, html[data-bs-theme="dark"] .mock-verdict.tone-bad  .mv-value { color: #ff9c9c; }
+html[data-bs-theme="dark"] .mock-verdict.tone-na   .mv-label, html[data-bs-theme="dark"] .mock-verdict.tone-na   .mv-value { color: #d3dbe8; }
+
+/* Grey helper text is brighter in dark mode on the Mock Exams screens. */
+html[data-bs-theme="dark"] .mock-page .text-muted,
+html[data-bs-theme="dark"] .mock-page .small.text-muted { color: #c9d3e3 !important; }
+
+/* Tables: no glaring white header bar in dark mode. */
+html[data-bs-theme="dark"] .mock-page .table { --bs-table-color: #f1f5fb; --bs-table-bg: transparent; --bs-table-border-color: rgba(255,255,255,.18); color: #f1f5fb; }
+html[data-bs-theme="dark"] .mock-page .table > thead.table-light > tr > th,
+html[data-bs-theme="dark"] .mock-page .table-light { background: #1b2740 !important; color: #ffffff !important; border-color: rgba(255,255,255,.22) !important; }
+html[data-bs-theme="dark"] .mock-page .table td .text-muted { color: #c9d3e3 !important; }
+html[data-bs-theme="dark"] .mock-page .nav-tabs .nav-link { color: #d5ddec; }
+html[data-bs-theme="dark"] .mock-page .nav-tabs .nav-link.active { color: #ffffff; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25) rgba(255,255,255,.25) transparent; }
