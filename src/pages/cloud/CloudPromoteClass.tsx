@@ -35,6 +35,9 @@ export function CloudPromoteClass() {
   const [academicYears, setAcademicYears] = useState<AcademicYearRow[]>([]);
   const [terms, setTerms] = useState<TermRow[]>([]);
   const [fromTerm, setFromTerm] = useState<TermRow | null>(null);
+  /** Every term of the school, newest first, so pupils can be moved FROM an earlier term. */
+  const [allTerms, setAllTerms] = useState<Array<{ term: TermRow; yearLabel: string }>>([]);
+  const [sourceTermId, setSourceTermId] = useState("");
   const [roster, setRoster] = useState<StudentRow[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -80,11 +83,38 @@ export function CloudPromoteClass() {
         setClasses(classRows);
         setAcademicYears(yearRows);
         setFromTerm(activeTerm);
-        if (activeTerm && cls) {
-          const activeRoster = await CloudPromotionService.getActiveRoster(activeTerm.id, cls.id);
+        if (cls) {
+          // All terms of the school, newest first.
+          const perYear = await Promise.all(yearRows.map((y) => CloudTermService.list(y.id).then((ts) => ts.map((t) => ({ term: t, yearLabel: y.label })))));
+          const list = perYear
+            .flat()
+            .sort((x, y) => y.yearLabel.localeCompare(x.yearLabel) || y.term.term_number - x.term.term_number);
           if (cancelled) return;
-          setRoster(activeRoster);
-          setSelected(new Set(activeRoster.map((s) => s.id)));
+          setAllTerms(list);
+          // Start from the active term; if the class has nobody there (a new term was just opened),
+          // start from the most recent earlier term that still has pupils in this class.
+          let chosen = activeTerm?.id ?? list[0]?.term.id ?? "";
+          let startRoster: StudentRow[] = activeTerm ? await CloudPromotionService.getActiveRoster(activeTerm.id, cls.id) : [];
+          if (startRoster.length === 0) {
+            for (const item of list) {
+              if (item.term.id === activeTerm?.id) continue;
+              const r = await CloudPromotionService.getActiveRoster(item.term.id, cls.id);
+              if (r.length > 0) {
+                chosen = item.term.id;
+                startRoster = r;
+                break;
+              }
+            }
+          }
+          if (cancelled) return;
+          setSourceTermId(chosen);
+          setRoster(startRoster);
+          setSelected(new Set(startRoster.map((st) => st.id)));
+          // Destination defaults to the active term, so usually only the class has to be chosen.
+          if (activeTerm) {
+            setToAcademicYearId(activeTerm.academic_year_id);
+            setToTermId(activeTerm.id);
+          }
         }
       })
       .catch((err) => setLoadError(err instanceof Error ? err.message : "Could not load this class."))
@@ -93,6 +123,18 @@ export function CloudPromoteClass() {
       cancelled = true;
     };
   }, [classId]);
+
+  function changeSourceTerm(termId: string) {
+    setSourceTermId(termId);
+    setResults(null);
+    if (!classId || !termId) return;
+    CloudPromotionService.getActiveRoster(termId, classId)
+      .then((r) => {
+        setRoster(r);
+        setSelected(new Set(r.map((st) => st.id)));
+      })
+      .catch((err) => setSubmitError(err instanceof Error ? err.message : "Could not load the pupils."));
+  }
 
   useEffect(() => {
     if (!toAcademicYearId) {
@@ -178,7 +220,7 @@ export function CloudPromoteClass() {
       </div>
       <p className="text-muted mb-4">
         {levelName(fromClass.level_id)} · {roster.length + succeededCount} active pupil
-        {roster.length + succeededCount === 1 ? "" : "s"} for the current term ({fromTerm.term_name}).
+        {roster.length + succeededCount === 1 ? "" : "s"} in this class for the term selected below.
       </p>
 
       {results && (
@@ -201,6 +243,19 @@ export function CloudPromoteClass() {
 
       <div className="actrs-card p-4 mb-3">
         <h2 className="h6 fw-bold mb-3">What's happening to these pupils?</h2>
+        <div className="row g-3 mb-3">
+          <div className="col-md-6">
+            <label className="form-label small">Move pupils FROM (the term they are in now)</label>
+            <select className="form-select form-select-sm" value={sourceTermId} onChange={(e) => changeSourceTerm(e.target.value)}>
+              {allTerms.map((t) => (
+                <option key={t.term.id} value={t.term.id}>
+                  {t.yearLabel} - {t.term.term_name}
+                  {t.term.id === fromTerm.id ? " (current term)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         <div className="row g-3">
           <div className="col-md-4">
             <label className="form-label small">Outcome</label>
@@ -293,7 +348,8 @@ export function CloudPromoteClass() {
         </div>
         {roster.length === 0 ? (
           <p className="text-muted small p-3 mb-0">
-            No active pupils left in this class for the current term - everyone has already been processed.
+            No active pupils in this class for the term selected above. If you have just opened a new term, choose
+            the earlier term the pupils are still in.
           </p>
         ) : (
           <table className="table mb-0 align-middle">
