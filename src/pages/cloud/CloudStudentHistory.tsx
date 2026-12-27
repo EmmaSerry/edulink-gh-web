@@ -1,24 +1,33 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CloudSchoolService } from "@services/cloud/SchoolService";
+import { CloudTemplateSettingsService } from "@services/cloud/TemplateSettingsService";
+import type { SchoolRow } from "@/types/database";
+import type { TemplateSettings } from "@models/TemplateSettings";
 import { AcademicHistoryService, RATING_LABEL, type StudentHistory } from "@services/cloud/AcademicHistoryService";
-import { downloadHistoryWorkbook, historyText, printHistory } from "@/lib/academicHistoryExport";
+import { downloadHistoryWorkbook, historyText } from "@/lib/academicHistoryExport";
+import { printTranscript } from "@/lib/transcript";
 
 /** One learner's complete academic history, term by term - view, download, print/PDF, share. */
 export function CloudStudentHistory() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<StudentHistory | null>(null);
-  const [schoolName, setSchoolName] = useState("School");
+  const [school, setSchool] = useState<SchoolRow | null>(null);
+  const [settings, setSettings] = useState<TemplateSettings | null>(null);
+  const schoolName = school?.name ?? "School";
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     AcademicHistoryService.load(id)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        CloudTemplateSettingsService.get(d.student.school_id).then(setSettings).catch(() => undefined);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load the history."));
     CloudSchoolService.getProfile()
-      .then((s) => s && setSchoolName(s.name))
+      .then(setSchool)
       .catch(() => undefined);
   }, [id]);
 
@@ -51,8 +60,8 @@ export function CloudStudentHistory() {
           <button className="btn btn-outline-primary btn-sm" onClick={() => downloadHistoryWorkbook(data, schoolName)} disabled={data.terms.length === 0}>
             <i className="bi bi-file-earmark-excel me-1" />Download Excel
           </button>
-          <button className="btn btn-outline-primary btn-sm" onClick={() => printHistory(data, schoolName)} disabled={data.terms.length === 0}>
-            <i className="bi bi-printer me-1" />Print / Save as PDF
+          <button className="btn btn-outline-primary btn-sm" onClick={() => void printTranscript(data, school, settings)} disabled={data.terms.length === 0}>
+            <i className="bi bi-patch-check me-1" />Official transcript (PDF)
           </button>
           <button className="btn btn-outline-primary btn-sm" onClick={share} disabled={data.terms.length === 0}>
             <i className="bi bi-share me-1" />Share

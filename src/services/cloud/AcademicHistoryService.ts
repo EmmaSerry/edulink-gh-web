@@ -34,6 +34,7 @@ export interface HistoryTerm {
   termName: string;
   termNumber: number;
   className: string;
+  levelId: string;
   levelName: string;
   subjects: HistorySubject[];
   /** Kindergarten: skill ratings by learning area (used instead of scores). */
@@ -44,10 +45,19 @@ export interface HistoryTerm {
   remarks: Array<{ label: string; text: string }>;
 }
 
+export interface GradeKeyRow {
+  code: string;
+  label: string;
+  min: number;
+  max: number;
+}
+
 export interface StudentHistory {
   student: StudentRow;
   fullName: string;
   terms: HistoryTerm[];
+  /** Grade key of the most recent scored term, for the transcript. */
+  gradeKey: GradeKeyRow[];
 }
 
 export function fullNameOf(s: StudentRow): string {
@@ -138,6 +148,7 @@ class AcademicHistoryServiceImpl {
         termName: info.t.term_name,
         termNumber: info.t.term_number,
         className: cls?.name ?? "-",
+        levelId,
         levelName: levelById.get(levelId)?.name ?? "",
         subjects: rows,
         skillAreas,
@@ -148,7 +159,13 @@ class AcademicHistoryServiceImpl {
       });
     });
     terms.sort((a, b) => b.yearLabel.localeCompare(a.yearLabel) || b.termNumber - a.termNumber);
-    return { student, fullName: fullNameOf(student), terms };
+    const scored = terms.find((t) => t.subjects.length > 0);
+    const gradeKey: GradeKeyRow[] = scored
+      ? resolveGradeBandsForLevel(bands, scored.levelId)
+          .map((b) => ({ code: b.code, label: b.label, min: b.minScore, max: b.maxScore }))
+          .sort((a, b) => b.min - a.min)
+      : [];
+    return { student, fullName: fullNameOf(student), terms, gradeKey };
   }
 }
 

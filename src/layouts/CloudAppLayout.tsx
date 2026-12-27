@@ -17,7 +17,7 @@ export function CloudAppLayout() {
       <TrainingModeBanner />
       <div className="d-flex flex-grow-1">
         <CloudSidebar />
-        <div className="flex-grow-1 d-flex flex-column">
+        <div className="flex-grow-1 d-flex flex-column" style={{ minWidth: 0 }}>
           <CloudTopbar />
           <main className="flex-grow-1 p-4">
             <EditPhotoBanner />

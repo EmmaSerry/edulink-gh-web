@@ -317,15 +317,17 @@ export function CloudStudents() {
                       {s.status.replace("_", " ")}
                     </span>
                   </td>
-                  <td className="text-end">
-                    <Link to={`/students/${s.id}/history`} className="btn btn-outline-secondary btn-sm text-nowrap me-1" title="All terms: scores, class and remarks">
-                      <i className="bi bi-clock-history me-1" />
-                      History
-                    </Link>
-                    <Link to={`/students/${s.id}/edit`} className="btn btn-outline-primary btn-sm text-nowrap">
-                      <i className="bi bi-pencil-square me-1" />
-                      Edit
-                    </Link>
+                  <td className="text-end text-nowrap" style={{ width: 1 }}>
+                    <div className="d-inline-flex flex-nowrap gap-2">
+                      <Link to={`/students/${s.id}/history`} className="btn btn-outline-secondary btn-sm text-nowrap" style={{ minWidth: 92 }} title="All terms: scores, class and remarks">
+                        <i className="bi bi-clock-history me-1" />
+                        History
+                      </Link>
+                      <Link to={`/students/${s.id}/edit`} className="btn btn-outline-primary btn-sm text-nowrap" style={{ minWidth: 76 }}>
+                        <i className="bi bi-pencil-square me-1" />
+                        Edit
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}

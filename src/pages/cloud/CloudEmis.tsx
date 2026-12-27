@@ -64,9 +64,9 @@ export function CloudEmis() {
 
       {error && <div className="alert alert-danger">{error}</div>}
 
-      <ul className="nav nav-tabs mb-3 no-print flex-nowrap" style={{ overflowX: "auto", overflowY: "hidden" }}>
+      <ul className="nav nav-tabs mb-3 no-print flex-wrap">
         {TABS.map(([k, l]) => (
-          <li className="nav-item" key={k}><button className={`nav-link text-nowrap ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{l}</button></li>
+          <li className="nav-item" key={k}><button className={`nav-link ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{l}</button></li>
         ))}
       </ul>
 
