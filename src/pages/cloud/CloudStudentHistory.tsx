@@ -7,7 +7,6 @@ import { CloudTemplateSettingsService } from "@services/cloud/TemplateSettingsSe
 import type { SchoolRow } from "@/types/database";
 import type { TemplateSettings } from "@models/TemplateSettings";
 import { AcademicHistoryService, RATING_LABEL, type StudentHistory } from "@services/cloud/AcademicHistoryService";
-import { downloadHistoryWorkbook, historyText } from "@/lib/academicHistoryExport";
 import { printTranscript } from "@/lib/transcript";
 
 /** One learner's complete academic history, term by term - view, download, print/PDF, share. */
@@ -16,7 +15,6 @@ export function CloudStudentHistory() {
   const [data, setData] = useState<StudentHistory | null>(null);
   const [school, setSchool] = useState<SchoolRow | null>(null);
   const [settings, setSettings] = useState<TemplateSettings | null>(null);
-  const schoolName = school?.name ?? "School";
   const [tp, setTp] = useState<{ price: number; credits: number } | null>(null);
   const [districtName, setDistrictName] = useState<string | null>(null);
   const [showBuy, setShowBuy] = useState(false);
@@ -24,7 +22,6 @@ export function CloudStudentHistory() {
   const [tBusy, setTBusy] = useState(false);
   const [tErr, setTErr] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -47,21 +44,6 @@ export function CloudStudentHistory() {
       .catch(() => undefined);
     PlatformPaymentsService.transcriptPricing().then(setTp).catch(() => setTp({ price: 0, credits: 0 }));
   }, [id]);
-
-  async function share() {
-    if (!data) return;
-    const text = historyText(data, schoolName);
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: `${data.fullName} - academic history`, text });
-        return;
-      }
-      await navigator.clipboard.writeText(text);
-      setNote("Summary copied. Paste it into SMS, WhatsApp or an email.");
-    } catch {
-      /* the person closed the share sheet */
-    }
-  }
 
   async function generateTranscript() {
     if (!data) return;
@@ -118,19 +100,12 @@ export function CloudStudentHistory() {
           <div className="text-muted">Academic history &middot; {data.student.student_id}</div>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <button className="btn btn-outline-primary btn-sm" onClick={() => downloadHistoryWorkbook(data, schoolName)} disabled={data.terms.length === 0}>
-            <i className="bi bi-file-earmark-excel me-1" />Download Excel
-          </button>
           <button className="btn btn-outline-primary btn-sm" onClick={() => void generateTranscript()} disabled={data.terms.length === 0 || tBusy}>
             <i className="bi bi-patch-check me-1" />{tBusy ? "Please wait…" : `Official transcript${tp && tp.price > 0 ? ` (GHS ${tp.price.toFixed(2)})` : ""}`}
-          </button>
-          <button className="btn btn-outline-primary btn-sm" onClick={share} disabled={data.terms.length === 0}>
-            <i className="bi bi-share me-1" />Share
           </button>
           <Link to={`/students/${data.student.id}/edit`} className="btn btn-outline-secondary btn-sm">Back to learner</Link>
         </div>
       </div>
-      {note && <div className="alert alert-success py-2">{note}</div>}
       {tErr && <div className="alert alert-danger py-2">{tErr}</div>}
       {showBuy && tp && (
         <div className="actrs-card p-3 mb-3">

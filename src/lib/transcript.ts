@@ -96,26 +96,29 @@ export async function printTranscript(
   w.document.open();
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(transcriptFileName(h, school))}</title>
 <style>
-  @page{size:A4 portrait;margin:14mm 14mm 16mm}
-  *{box-sizing:border-box} body{font-family:Georgia,"Times New Roman",serif;color:#111;font-size:11.5px;margin:0}
+  @page{size:A4 portrait;margin:12mm 14mm 12mm}
+  *{box-sizing:border-box} body{font-family:Georgia,"Times New Roman",serif;color:#111;font-size:11px;margin:0}
   .sans{font-family:Arial,Helvetica,sans-serif}
-  .head{text-align:center;border-bottom:3px double #111;padding-bottom:8px;margin-bottom:10px}
-  .head img{height:62px;margin-bottom:4px} .head h1{font-size:20px;margin:0;letter-spacing:1px;text-transform:uppercase}
+  .head{text-align:center;border-bottom:3px double #111;padding-bottom:6px;margin-bottom:8px}
+  .head img{height:56px;margin-bottom:3px} .head h1{font-size:20px;margin:0;letter-spacing:1px;text-transform:uppercase}
   .head p{margin:2px 0;font-size:10.5px;color:#333}
   .title{text-align:center;font-size:16px;letter-spacing:3px;font-weight:bold;margin:8px 0 2px}
   .ref{text-align:center;font-size:10px;color:#444;margin-bottom:10px}
   .bio{width:100%;border-collapse:collapse;margin-bottom:12px}
   .bio td{border:1px solid #888;padding:4px 7px;font-size:11px} .bio td.k{background:#f1f1f1;width:17%;font-weight:bold}
-  section{margin-bottom:12px;page-break-inside:avoid}
+  section{margin-bottom:9px}
+  .th,.area{break-after:avoid;page-break-after:avoid}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  thead{display:table-header-group}
   .th{display:flex;justify-content:space-between;background:#e9eef8;border:1px solid #777;padding:4px 8px;font-weight:bold;font-size:12px}
-  table{width:100%;border-collapse:collapse} table:not(.bio) td,th{border:1px solid #999;padding:3px 7px;text-align:left;font-size:11px}
+  table{width:100%;border-collapse:collapse} table:not(.bio) td,th{border:1px solid #999;padding:2px 6px;text-align:left;font-size:10.5px}
   th{background:#f5f5f5} .c{text-align:center} .w{width:80px}
-  .area{margin:6px 0 2px;font-weight:bold;font-size:11px} .sum{margin:4px 0 2px;font-size:11px} .rm{font-size:10.5px;color:#333;margin:1px 0}
+  .area{margin:4px 0 1px;font-weight:bold;font-size:10.5px} .sum{margin:4px 0 2px;font-size:11px} .rm{font-size:10.5px;color:#333;margin:1px 0}
   .key{font-size:10px;color:#333;margin:6px 0 12px;line-height:1.5}
-  .cert{page-break-inside:avoid;margin-top:14px;border-top:1px solid #555;padding-top:8px}
-  .cert p{margin:0 0 10px;font-size:11.5px}
+  .cert{break-inside:avoid;page-break-inside:avoid;margin-top:10px;border-top:1px solid #555;padding-top:6px}
+  .cert p{margin:0 0 6px;font-size:11px}
   .sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:6px}
-  .stamp{width:120px;height:90px;border:1.5px dashed #888;display:flex;align-items:center;justify-content:center;font-size:10px;color:#777;font-family:Arial,sans-serif}
+  .stamp{width:110px;height:76px;border:1.5px dashed #888;display:flex;align-items:center;justify-content:center;font-size:10px;color:#777;font-family:Arial,sans-serif}
   .sigbox{width:250px;text-align:center}
   .sigbox img{display:block;margin:0 auto -4px;max-height:52px;max-width:210px;object-fit:contain}
   .sigline{border-top:1px solid #111;padding-top:3px;font-weight:bold;min-height:15px}
@@ -124,7 +127,7 @@ export async function printTranscript(
   .wm .in{transform:rotate(-30deg);display:flex;flex-direction:column;align-items:center;gap:14px;opacity:.09}
   .wm img{width:300px;max-height:300px;object-fit:contain}
   .wm .t{font-family:Arial,Helvetica,sans-serif;font-weight:bold;font-size:54px;letter-spacing:6px;color:#1a2a55;white-space:nowrap}
-  .foot{margin-top:12px;font-size:9.5px;color:#555;text-align:center;font-family:Arial,sans-serif}
+  .foot{margin-top:8px;font-size:9.5px;color:#555;text-align:center;font-family:Arial,sans-serif}
 </style></head><body>
 ${watermark}
 <div class="head">${school?.logo_data_url ? `<img src="${esc(school.logo_data_url)}" alt="">` : ""}<h1>${esc(schoolName)}</h1>
@@ -141,8 +144,8 @@ ${terms || `<p>No academic records are on file for this learner.</p>`}
 ${keyParts.length ? `<div class="key sans">${keyParts.join("<br>")}</div>` : ""}
 <div class="cert"><p>I certify that this transcript is a true record of the academic performance of the above-named learner, as held in the records of ${esc(schoolName)}.</p>
 <div class="sign"><div class="stamp">School stamp</div>
-<div class="sigbox">${sig ? `<img src="${esc(sig)}" alt="">` : ""}<div class="sigline">${esc(headName || " ")}</div><div class="role">${esc(headTitle)}</div><div class="role">Date: ${esc(longDate(now.toISOString()))}</div></div></div></div>
-<div class="foot">This transcript is valid only with the ${esc(headTitle.toLowerCase())}'s signature and the school stamp.</div>
+<div class="sigbox">${sig ? `<img src="${esc(sig)}" alt="">` : ""}<div class="sigline">${esc(headName || " ")}</div><div class="role">${esc(headTitle)}</div><div class="role">Date: ${esc(longDate(now.toISOString()))}</div></div></div>
+<div class="foot">This transcript is valid only with the ${esc(headTitle.toLowerCase())}'s signature and the school stamp.</div></div>
 <script>window.onload=function(){setTimeout(function(){window.print()},350)}</script></body></html>`);
   w.document.close();
 }

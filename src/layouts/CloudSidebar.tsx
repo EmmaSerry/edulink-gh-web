@@ -105,7 +105,7 @@ const NAV_ITEMS: NavItem[] = [
   { group: "finance", path: "/fee-collection", label: "Collect fees", icon: "bi-cash-stack", feesOnly: true },
   { group: "finance", path: "/fees", label: "Fee setup", icon: "bi-sliders", feesOnly: true },
   { group: "finance", path: "/report-fees", label: "Report fees", icon: "bi-receipt", reportFeesOnly: true },
-  { group: "finance", path: "/credits", label: "SMS credits", icon: "bi-wallet2", reportFeesOnly: true },
+  { group: "finance", path: "/credits", label: "SMS & Transcript Credits", icon: "bi-wallet2", reportFeesOnly: true },
   { group: "finance", path: "/subscription", label: "Subscription", icon: "bi-credit-card", subscriptionOnly: true },
 
   // Learners & staff

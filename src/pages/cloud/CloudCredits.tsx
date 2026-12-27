@@ -58,8 +58,8 @@ export function CloudCredits() {
 
   return (
     <div>
-      <h1 className="h4 mb-1">SMS credits</h1>
-      <p className="text-muted">Buy SMS tokens with Paystack. Use them for fee receipts and reminders, report summaries and other messages to parents. Pay by mobile money or card; tokens are added automatically as soon as the payment goes through.</p>
+      <h1 className="h4 mb-1">SMS &amp; Transcript Credits</h1>
+      <p className="text-muted">Buy SMS tokens and transcript credits with Paystack. SMS tokens are used for fee receipts and reminders, report summaries and other messages to parents; one transcript credit is used each time an official transcript is generated. Pay by Mobile Money; credits are added automatically as soon as the payment goes through.</p>
       {error && <div className="alert alert-danger">{error}</div>}
 
       <div className="row g-3 mb-4">

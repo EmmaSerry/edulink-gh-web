@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudSchoolService } from "@services/cloud/SchoolService";
 import { rest } from "@/lib/supabaseClient";
+import { PlatformPaymentsService } from "@services/cloud/PlatformPaymentsService";
 import { CloudClassService } from "@services/cloud/ClassService";
 import { CloudAcademicStandardsService, type ClassAcademicStandards } from "@services/cloud/AcademicStandardsService";
 import { AcademicStandardsPanel } from "@components/AcademicStandardsPanel";
@@ -47,6 +48,14 @@ export function CloudDashboard() {
   const [error, setError] = useState<string | null>(null);
 
   const isSingleSchoolRole = hasOwnSchoolScope(profile?.role);
+
+  const [credits, setCredits] = useState<{ sms: number; smsFree: boolean; transcript: number; transcriptPrice: number } | null>(null);
+  useEffect(() => {
+    if (profile?.role !== "school_admin" && profile?.role !== "bursar") return;
+    Promise.all([PlatformPaymentsService.pricing(), PlatformPaymentsService.transcriptPricing()])
+      .then(([m, t]) => setCredits({ sms: m.sms_tokens, smsFree: m.sms_price <= 0, transcript: t.credits, transcriptPrice: t.price }))
+      .catch(() => setCredits(null));
+  }, [profile?.role]);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +177,31 @@ export function CloudDashboard() {
           </div>
         </div>
       </div>
+
+      {credits && (
+        <div className="row g-3 mb-4">
+          <div className="col-sm-6">
+            <div className="actrs-card p-3 h-100 d-flex justify-content-between align-items-center gap-2">
+              <div>
+                <div className="text-muted small mb-1"><i className="bi bi-chat-dots me-1" />SMS credits</div>
+                <div className="fw-semibold fs-4">{credits.smsFree ? "Free" : credits.sms.toLocaleString()}</div>
+                <div className="text-muted small">{credits.smsFree ? "SMS to parents is free right now" : "messages left for parents"}</div>
+              </div>
+              {!credits.smsFree && <Link to="/credits" className={`btn btn-sm ${credits.sms < 20 ? "btn-warning" : "btn-outline-primary"}`}>Buy more</Link>}
+            </div>
+          </div>
+          <div className="col-sm-6">
+            <div className="actrs-card p-3 h-100 d-flex justify-content-between align-items-center gap-2">
+              <div>
+                <div className="text-muted small mb-1"><i className="bi bi-patch-check me-1" />Transcript credits</div>
+                <div className="fw-semibold fs-4">{credits.transcriptPrice <= 0 ? "Free" : credits.transcript.toLocaleString()}</div>
+                <div className="text-muted small">{credits.transcriptPrice <= 0 ? "official transcripts are free right now" : `official transcripts left (GHS ${credits.transcriptPrice.toFixed(2)} each)`}</div>
+              </div>
+              {credits.transcriptPrice > 0 && <Link to="/credits" className={`btn btn-sm ${credits.transcript < 1 ? "btn-warning" : "btn-outline-primary"}`}>Buy more</Link>}
+            </div>
+          </div>
+        </div>
+      )}
 
       <LearnerStatsPanel />
 
