@@ -111,6 +111,7 @@ const NAV_ITEMS: NavItem[] = [
   // Learners & staff
   { group: "people", path: "/duplicates", label: "Duplicate learners", icon: "bi-files", adminOnly: true },
   { group: "people", path: "/credentials", label: "Login credentials", icon: "bi-key", adminOnly: true },
+  { group: "people", path: "/promote-school", label: "Move learners on", icon: "bi-arrow-up-right-circle", adminOnly: true },
   { group: "people", path: "/send-details", label: "Send login details", icon: "bi-send", adminOnly: true },
   { group: "people", path: "/staff", label: "Staff", icon: "bi-person-badge", adminOnly: true },
   { group: "people", path: "/students", label: "Students", icon: "bi-people" },

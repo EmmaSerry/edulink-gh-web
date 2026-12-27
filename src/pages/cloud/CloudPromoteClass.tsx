@@ -12,9 +12,9 @@ function fullNameOf(s: StudentRow): string {
 }
 
 const OUTCOME_LABEL: Record<PromotionOutcome, string> = {
-  PROMOTED: "Promote to a new class",
+  PROMOTED: "Promote to Next Class",
   REPEATED: "Repeat (stay at this level)",
-  TRANSFERRED: "Move to a different class",
+  TRANSFERRED: "Move to Next Term",
   GRADUATED: "Graduated / completed school",
 };
 

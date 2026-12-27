@@ -25,6 +25,8 @@ import { CloudSportsFeeAccounts } from "@pages/cloud/CloudSportsFeeAccounts";
 import { CloudDistrictCensus } from "@pages/cloud/CloudDistrictCensus";
 import { CloudStaffPage } from "@pages/cloud/CloudStaffPage";
 import { CloudPromoteClass } from "@pages/cloud/CloudPromoteClass";
+import { CloudPromoteSchool } from "@pages/cloud/CloudPromoteSchool";
+import { CloudStudentHistory } from "@pages/cloud/CloudStudentHistory";
 import { CloudUserDirectory } from "@pages/cloud/CloudUserDirectory";
 import { CloudSmsToParents } from "@pages/cloud/CloudSmsToParents";
 import { CloudFees } from "@pages/cloud/CloudFees";
@@ -153,6 +155,7 @@ export default function App() {
           <Route path="/students/register" element={<CloudStudentRegister />} />
           <Route path="/students/photos" element={<CloudPhotoImport />} />
           <Route path="/students/:id/edit" element={<CloudStudentEdit />} />
+          <Route path="/students/:id/history" element={<CloudStudentHistory />} />
           <Route path="/assessments" element={<CloudAssessmentWorkspace />} />
           <Route path="/attendance" element={<CloudDailyAttendance />} />
           <Route path="/attendance/reports" element={<CloudAttendanceReports />} />
@@ -236,6 +239,14 @@ export default function App() {
             element={
               <RequireAdmin roles="platform">
                 <CloudDistrictCensus />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/promote-school"
+            element={
+              <RequireAdmin>
+                <CloudPromoteSchool />
               </RequireAdmin>
             }
           />

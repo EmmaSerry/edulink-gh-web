@@ -318,6 +318,10 @@ export function CloudStudents() {
                     </span>
                   </td>
                   <td className="text-end">
+                    <Link to={`/students/${s.id}/history`} className="btn btn-outline-secondary btn-sm text-nowrap me-1" title="All terms: scores, class and remarks">
+                      <i className="bi bi-clock-history me-1" />
+                      History
+                    </Link>
                     <Link to={`/students/${s.id}/edit`} className="btn btn-outline-primary btn-sm text-nowrap">
                       <i className="bi bi-pencil-square me-1" />
                       Edit

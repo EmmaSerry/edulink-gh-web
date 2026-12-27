@@ -247,9 +247,15 @@ export function CloudStudentEdit() {
     <div>
       <div className="d-flex align-items-center justify-content-between mb-1">
         <h1 className="h4 mb-0">Edit student</h1>
-        <Link to="/students" className="btn btn-outline-secondary btn-sm">
-          Back to Students
-        </Link>
+        <div className="d-flex gap-2">
+          <Link to={`/students/${student.id}/history`} className="btn btn-outline-primary btn-sm">
+            <i className="bi bi-clock-history me-1" />
+            Academic history
+          </Link>
+          <Link to="/students" className="btn btn-outline-secondary btn-sm">
+            Back to Students
+          </Link>
+        </div>
       </div>
       <p className="text-muted mb-4">{student.student_id}</p>
 
