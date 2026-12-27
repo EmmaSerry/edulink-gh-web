@@ -11,7 +11,14 @@ import { CloudLevelService } from "@services/cloud/LevelService";
 import { CloudStudentService } from "@services/cloud/StudentService";
 import { CloudGradeBandService } from "@services/cloud/GradeBandService";
 import { computeOverallForStudent, computeSubjectTotal, findGradeBand, resolveGradeBandsForLevel } from "@services/AssessmentCalculationEngine";
-import type { ClassRow, EnrollmentRow, ReportRecordRow, ScoreRecordRow, StudentRow, SubjectRow, TermRow } from "@/types/database";
+import type { ClassRow, EnrollmentRow, LearningAreaRow, ReportRecordRow, ScoreRecordRow, SkillAssessmentRecordRow, SkillRow, StudentRow, SubjectRow, TermRow } from "@/types/database";
+
+export const RATING_LABEL: Record<string, string> = { G: "Gold", S: "Silver", B: "Bronze", X: "Not yet assessed", O: "Absent" };
+
+export interface HistorySkillArea {
+  area: string;
+  skills: Array<{ description: string; rating: string; label: string; comment: string }>;
+}
 
 export interface HistorySubject {
   name: string;
@@ -29,6 +36,8 @@ export interface HistoryTerm {
   className: string;
   levelName: string;
   subjects: HistorySubject[];
+  /** Kindergarten: skill ratings by learning area (used instead of scores). */
+  skillAreas: HistorySkillArea[];
   average: number | null;
   overallGrade: string;
   daysPresent: number | null;
@@ -51,7 +60,7 @@ class AcademicHistoryServiceImpl {
     if (!student) throw new Error("Learner not found.");
     const schoolId = student.school_id;
 
-    const [enrollments, years, levels, classes, subjects, scores, bands, records] = await Promise.all([
+    const [enrollments, years, levels, classes, subjects, scores, bands, records, skillRecs, skills, areas] = await Promise.all([
       rest.select<EnrollmentRow>("enrollments", { filters: { student_id: `eq.${studentId}` } }),
       CloudAcademicYearService.list(schoolId),
       CloudLevelService.list(schoolId),
@@ -60,6 +69,9 @@ class AcademicHistoryServiceImpl {
       rest.select<ScoreRecordRow>("score_records", { filters: { student_id: `eq.${studentId}` } }),
       CloudGradeBandService.getAll(schoolId),
       rest.select<ReportRecordRow>("report_records", { filters: { student_id: `eq.${studentId}` } }),
+      rest.select<SkillAssessmentRecordRow>("skill_assessment_records", { filters: { student_id: `eq.${studentId}` } }),
+      rest.select<SkillRow>("skills", { filters: { school_id: `eq.${schoolId}` }, order: "sort_order.asc" }),
+      rest.select<LearningAreaRow>("learning_areas", { filters: { school_id: `eq.${schoolId}` }, order: "sort_order.asc" }),
     ]);
 
     const termLists = await Promise.all(years.map((y) => CloudTermService.list(y.id, schoolId).then((ts) => ts.map((t) => ({ t, y })))));
@@ -70,7 +82,9 @@ class AcademicHistoryServiceImpl {
     const levelById = new Map(levels.map((l) => [l.id, l]));
     const subjectById = new Map(subjects.map((s) => [s.id, s]));
 
-    const termIds = new Set<string>([...enrollments.map((e) => e.term_id), ...scores.map((s) => s.term_id)]);
+    const skillById = new Map(skills.map((s) => [s.id, s]));
+    const areaById = new Map(areas.map((a) => [a.id, a]));
+    const termIds = new Set<string>([...enrollments.map((e) => e.term_id), ...scores.map((s) => s.term_id), ...skillRecs.map((s) => s.term_id)]);
     const terms: HistoryTerm[] = [];
     termIds.forEach((termId) => {
       const info = termMap.get(termId);
@@ -103,6 +117,21 @@ class AcademicHistoryServiceImpl {
       if (rec?.headteacher_remark) remarks.push({ label: "Head teacher", text: rec.headteacher_remark });
       if (rec?.conduct_remark) remarks.push({ label: "Conduct", text: rec.conduct_remark });
       if (rec?.interest_remark) remarks.push({ label: "Interest", text: rec.interest_remark });
+      const skillAreas: HistorySkillArea[] = [];
+      skillRecs
+        .filter((r) => r.term_id === termId && r.rating)
+        .sort((a, b) => (skillById.get(a.skill_id)?.sort_order ?? 0) - (skillById.get(b.skill_id)?.sort_order ?? 0))
+        .forEach((r) => {
+          const sk = skillById.get(r.skill_id);
+          if (!sk) return;
+          const areaName = areaById.get(sk.learning_area_id)?.name ?? "Skills";
+          let grp = skillAreas.find((g) => g.area === areaName);
+          if (!grp) {
+            grp = { area: areaName, skills: [] };
+            skillAreas.push(grp);
+          }
+          grp.skills.push({ description: sk.description, rating: r.rating ?? "", label: RATING_LABEL[r.rating ?? ""] ?? "", comment: r.comment ?? "" });
+        });
       terms.push({
         termId,
         yearLabel: info.yearLabel,
@@ -111,6 +140,7 @@ class AcademicHistoryServiceImpl {
         className: cls?.name ?? "-",
         levelName: levelById.get(levelId)?.name ?? "",
         subjects: rows,
+        skillAreas,
         average: overall ? Math.round(overall.average * 10) / 10 : null,
         overallGrade: overall?.grade?.code ?? "",
         daysPresent: rec?.days_present ?? null,

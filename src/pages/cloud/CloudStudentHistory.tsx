@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CloudSchoolService } from "@services/cloud/SchoolService";
-import { AcademicHistoryService, type StudentHistory } from "@services/cloud/AcademicHistoryService";
+import { AcademicHistoryService, RATING_LABEL, type StudentHistory } from "@services/cloud/AcademicHistoryService";
 import { downloadHistoryWorkbook, historyText, printHistory } from "@/lib/academicHistoryExport";
 
 /** One learner's complete academic history, term by term - view, download, print/PDF, share. */
@@ -69,15 +69,34 @@ export function CloudStudentHistory() {
           <div className="p-3 border-bottom d-flex flex-wrap justify-content-between gap-2">
             <div>
               <div className="fw-bold">{t.yearLabel} &middot; {t.termName}</div>
-              <div className="text-muted small">{t.className}{t.levelName ? ` (${t.levelName})` : ""}</div>
+              <div className="text-muted small">{t.className}{t.levelName && t.levelName !== t.className ? ` (${t.levelName})` : ""}</div>
             </div>
             <div className="text-end small">
-              <div>Average: <strong>{t.average ?? "-"}</strong>{t.overallGrade && <span className="badge text-bg-primary ms-1">{t.overallGrade}</span>}</div>
+              {t.subjects.length > 0 && <div>Average: <strong>{t.average ?? "-"}</strong>{t.overallGrade && <span className="badge text-bg-primary ms-1">{t.overallGrade}</span>}</div>}
               {t.daysPresent !== null && <div className="text-muted">Days present: {t.daysPresent}</div>}
             </div>
           </div>
-          {t.subjects.length === 0 ? (
-            <p className="text-muted small p-3 mb-0">No scores recorded for this term.</p>
+          {t.subjects.length === 0 && t.skillAreas.length > 0 ? (
+            <div className="p-3">
+              <div className="small text-muted mb-2">Kindergarten skills (Gold, Silver, Bronze)</div>
+              {t.skillAreas.map((g) => (
+                <div className="mb-3" key={g.area}>
+                  <div className="fw-semibold mb-1">{g.area}</div>
+                  <table className="table table-sm align-middle mb-0">
+                    <tbody>
+                      {g.skills.map((s) => (
+                        <tr key={s.description}>
+                          <td>{s.description}</td>
+                          <td className="text-end text-nowrap"><span className={`badge ${s.rating === "G" ? "text-bg-warning" : s.rating === "S" ? "text-bg-secondary" : s.rating === "B" ? "text-bg-danger" : "text-bg-light border"}`}>{RATING_LABEL[s.rating] ?? s.rating}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
+          ) : t.subjects.length === 0 ? (
+            <p className="text-muted small p-3 mb-0">No scores or skill ratings recorded for this term.</p>
           ) : (
             <div className="table-responsive">
               <table className="table table-sm align-middle mb-0">

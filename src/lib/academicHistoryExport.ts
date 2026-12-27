@@ -50,15 +50,37 @@ export function downloadHistoryWorkbook(h: StudentHistory, schoolName: string): 
   });
   b.widths = [14, 12, 14, 10, 12, 12, 40, 40];
   b.freeze = [1, 0];
-  downloadBook(historyFileName(h, "xlsx"), [b, a]);
+  const hasSkills = h.terms.some((t) => t.skillAreas.length > 0);
+  const sheets = [b, a];
+  if (hasSkills) {
+    const k = new Sheet("Kindergarten skills");
+    ["Academic year", "Term", "Class", "Learning area", "Skill", "Rating"].forEach((t, i) => k.set(1, i + 1, { v: t, s: HEAD }));
+    let kr = 2;
+    h.terms.forEach((t) =>
+      t.skillAreas.forEach((g) =>
+        g.skills.forEach((s) => {
+          [t.yearLabel, t.termName, t.className, g.area, s.description, s.label].forEach((v, i) => k.set(kr, i + 1, { v, s: i === 4 ? { ...CELL, wrap: true } : CELL }));
+          kr++;
+        }),
+      ),
+    );
+    k.widths = [14, 12, 14, 26, 60, 18];
+    k.freeze = [1, 0];
+    sheets.push(k);
+  }
+  downloadBook(historyFileName(h, "xlsx"), sheets);
 }
 
 /** Short plain-text summary for sharing by SMS, WhatsApp or email. */
 export function historyText(h: StudentHistory, schoolName: string): string {
   const lines = [`${schoolName}`, `Academic history: ${h.fullName} (${h.student.student_id})`, ""];
   h.terms.forEach((t) => {
-    lines.push(`${t.yearLabel} ${t.termName} - ${t.className}: average ${t.average ?? "-"}${t.overallGrade ? ` (${t.overallGrade})` : ""}${t.daysPresent !== null ? `, present ${t.daysPresent} days` : ""}`);
+    lines.push(`${t.yearLabel} ${t.termName} - ${t.className}${t.subjects.length ? `: average ${t.average ?? "-"}${t.overallGrade ? ` (${t.overallGrade})` : ""}` : ""}${t.daysPresent !== null ? `, present ${t.daysPresent} days` : ""}`);
     t.subjects.forEach((s) => lines.push(`  ${s.name}: ${s.total ?? "-"}${s.grade ? ` (${s.grade})` : ""}`));
+    t.skillAreas.forEach((g) => {
+      lines.push(`  ${g.area}:`);
+      g.skills.forEach((s) => lines.push(`    - ${s.description}: ${s.label}`));
+    });
     lines.push("");
   });
   return lines.join("\n").trim();
@@ -74,10 +96,8 @@ export function printHistory(h: StudentHistory, schoolName: string): void {
   const blocks = h.terms
     .map(
       (t) => `<section><h3>${esc(t.yearLabel)} &middot; ${esc(t.termName)} &middot; ${esc(t.className)}</h3>
-<table><thead><tr><th>Subject</th><th>SBA</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>
-${t.subjects.map((s) => `<tr><td>${esc(s.name)}</td><td class="c">${show(s.sba)}</td><td class="c">${show(s.exam)}</td><td class="c">${show(s.total)}</td><td class="c">${esc(s.grade)}</td></tr>`).join("") || `<tr><td colspan="5">No scores recorded.</td></tr>`}
-</tbody></table>
-<p class="sum"><b>Average:</b> ${t.average ?? "-"} ${t.overallGrade ? `(${esc(t.overallGrade)})` : ""} ${t.daysPresent !== null ? `&nbsp; <b>Days present:</b> ${t.daysPresent}` : ""}</p>
+${t.subjects.length === 0 && t.skillAreas.length > 0 ? t.skillAreas.map((g) => `<p class="rm"><b>${esc(g.area)}</b></p><table><tbody>${g.skills.map((s) => `<tr><td>${esc(s.description)}</td><td class="c" style="width:120px">${esc(s.label)}</td></tr>`).join("")}</tbody></table>`).join("") : `<table><thead><tr><th>Subject</th><th>SBA</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>${t.subjects.map((s) => `<tr><td>${esc(s.name)}</td><td class="c">${show(s.sba)}</td><td class="c">${show(s.exam)}</td><td class="c">${show(s.total)}</td><td class="c">${esc(s.grade)}</td></tr>`).join("") || `<tr><td colspan="5">No scores recorded.</td></tr>`}</tbody></table>`}
+<p class="sum">${t.subjects.length ? `<b>Average:</b> ${t.average ?? "-"} ${t.overallGrade ? `(${esc(t.overallGrade)})` : ""}` : ""} ${t.daysPresent !== null ? `&nbsp; <b>Days present:</b> ${t.daysPresent}` : ""}</p>
 ${t.remarks.map((r) => `<p class="rm"><b>${esc(r.label)}:</b> ${esc(r.text)}</p>`).join("")}</section>`,
     )
     .join("");
