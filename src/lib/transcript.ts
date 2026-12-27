@@ -24,8 +24,13 @@ export function transcriptFileName(h: StudentHistory, school: SchoolRow | null):
 
 /** Official academic transcript: school letterhead, learner particulars, every term, grade key and the
  *  head teacher's certification with signature (printed in blue). Opens a print window; "Save as PDF" keeps it. */
-export async function printTranscript(h: StudentHistory, school: SchoolRow | null, settings: TemplateSettings | null): Promise<void> {
-  const w = window.open("", "_blank", "width=900,height=1100");
+export async function printTranscript(
+  h: StudentHistory,
+  school: SchoolRow | null,
+  settings: TemplateSettings | null,
+  opts: { reference: string; districtName?: string | null; win?: Window | null },
+): Promise<void> {
+  const w = opts.win ?? window.open("", "_blank", "width=900,height=1100");
   if (!w) {
     alert("Please allow pop-ups for this site to print the transcript.");
     return;
@@ -43,12 +48,20 @@ export async function printTranscript(h: StudentHistory, school: SchoolRow | nul
     }
   }
   const now = new Date();
-  const ref = `TR-${s.student_id}-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const ref = opts.reference;
   const oldest = h.terms[h.terms.length - 1];
   const newest = h.terms[0];
   const period = oldest && newest ? (oldest.termId === newest.termId ? `${newest.yearLabel} ${newest.termName}` : `${oldest.yearLabel} ${oldest.termName} to ${newest.yearLabel} ${newest.termName}`) : "-";
   const statusLabel = s.status.replace("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
-  const address = school ? [school.physical_address || school.postal_address, school.telephone ? `Tel: ${school.telephone}` : ""].filter(Boolean).join("  |  ") : "";
+  const idLine = school
+    ? [school.school_code ? `School code: ${school.school_code}` : "", school.circuit ? `Circuit: ${school.circuit}` : "", opts.districtName ? `District: ${opts.districtName}` : "", school.region ? `Region: ${school.region}` : ""].filter(Boolean).join("  |  ")
+    : "";
+  const addrLine = school
+    ? [school.postal_address ? `Postal: ${school.postal_address}` : "", school.physical_address ? `Location: ${school.physical_address}` : "", school.digital_address ? `Digital address: ${school.digital_address}` : ""].filter(Boolean).join("  |  ")
+    : "";
+  const contactLine = school
+    ? [school.telephone ? `Tel: ${school.telephone}` : "", school.email ? `Email: ${school.email}` : "", school.website ? `Web: ${school.website}` : ""].filter(Boolean).join("  |  ")
+    : "";
 
   const terms = h.terms
     .slice()
@@ -79,6 +92,7 @@ export async function printTranscript(h: StudentHistory, school: SchoolRow | nul
   if (h.gradeKey.length) keyParts.push(`<b>Grading key:</b> ${h.gradeKey.map((g) => `${esc(g.code)} = ${esc(g.label)} (${g.min}-${g.max})`).join(" &nbsp;|&nbsp; ")}`);
   if (hasSkills) keyParts.push(`<b>Kindergarten ratings:</b> ${["G", "S", "B", "X", "O"].map((k) => `${RATING_LABEL[k]}`).join(", ")}`);
 
+  const watermark = `<div class="wm"><div class="in">${school?.logo_data_url ? `<img src="${esc(school.logo_data_url)}" alt="">` : ""}<div class="t">OFFICIAL TRANSCRIPT</div></div></div>`;
   w.document.open();
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(transcriptFileName(h, school))}</title>
 <style>
@@ -106,10 +120,15 @@ export async function printTranscript(h: StudentHistory, school: SchoolRow | nul
   .sigbox img{display:block;margin:0 auto -4px;max-height:52px;max-width:210px;object-fit:contain}
   .sigline{border-top:1px solid #111;padding-top:3px;font-weight:bold;min-height:15px}
   .role{font-size:10.5px;color:#333;font-family:Arial,sans-serif}
+  .wm{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:-1;pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .wm .in{transform:rotate(-30deg);display:flex;flex-direction:column;align-items:center;gap:14px;opacity:.09}
+  .wm img{width:300px;max-height:300px;object-fit:contain}
+  .wm .t{font-family:Arial,Helvetica,sans-serif;font-weight:bold;font-size:54px;letter-spacing:6px;color:#1a2a55;white-space:nowrap}
   .foot{margin-top:12px;font-size:9.5px;color:#555;text-align:center;font-family:Arial,sans-serif}
 </style></head><body>
+${watermark}
 <div class="head">${school?.logo_data_url ? `<img src="${esc(school.logo_data_url)}" alt="">` : ""}<h1>${esc(schoolName)}</h1>
-${address ? `<p>${esc(address)}</p>` : ""}${school?.motto ? `<p><i>${esc(school.motto)}</i></p>` : ""}</div>
+${idLine ? `<p><b>${esc(idLine)}</b></p>` : ""}${addrLine ? `<p>${esc(addrLine)}</p>` : ""}${contactLine ? `<p>${esc(contactLine)}</p>` : ""}${school?.motto ? `<p><i>${esc(school.motto)}</i></p>` : ""}</div>
 <div class="title">OFFICIAL ACADEMIC TRANSCRIPT</div>
 <div class="ref sans">Reference: ${esc(ref)} &nbsp;&nbsp;|&nbsp;&nbsp; Date issued: ${esc(longDate(now.toISOString()))}</div>
 <table class="bio sans"><tbody>

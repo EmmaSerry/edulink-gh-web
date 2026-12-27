@@ -26,7 +26,9 @@ export function CloudPaymentReturn() {
           setMessage(
             r.kind === "report_fees"
               ? `${r.quantity} report(s) unlocked.`
-              : `${(r.quantity ?? 0).toLocaleString()} SMS tokens added to your account.`,
+              : r.kind === "transcript_credits"
+                ? `${(r.quantity ?? 0).toLocaleString()} transcript credit${r.quantity === 1 ? "" : "s"} added. You can now generate official transcripts.`
+                : `${(r.quantity ?? 0).toLocaleString()} SMS tokens added to your account.`,
           );
           setState("ok");
         } else if (tries < 3) {

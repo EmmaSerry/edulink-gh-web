@@ -16,6 +16,7 @@ function money(n: number): string {
 export function CloudMessagingAdmin() {
   const [sms, setSms] = useState("");
   const [wa, setWa] = useState("");
+  const [tprice, setTprice] = useState("5");
   const [min, setMin] = useState("50");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -39,6 +40,7 @@ export function CloudMessagingAdmin() {
     ]);
     setSms(String(s.sms_price_per_message));
     setWa(String(s.whatsapp_price_per_message));
+    PlatformPaymentsService.transcriptPricing().then((t) => setTprice(String(t.price))).catch(() => undefined);
     setMin(String(s.min_token_purchase));
     setPhone(s.digest_phone ?? "");
     setEmail(s.digest_email ?? "");
@@ -99,6 +101,14 @@ export function CloudMessagingAdmin() {
             >
               Save prices
             </button>
+            <hr />
+            <h2 className="h6 fw-bold">Official transcript price</h2>
+            <p className="text-muted small mb-2">Charged per transcript generated (schools buy transcript credits). 0 = free.</p>
+            <div className="input-group" style={{ maxWidth: 260 }}>
+              <span className="input-group-text">GHS</span>
+              <input className="form-control" type="number" min="0" step="0.5" value={tprice} onChange={(e) => setTprice(e.target.value)} />
+              <button className="btn btn-primary" onClick={() => run(() => PlatformPaymentsService.setTranscriptPrice(Number(tprice || 0)), "Transcript price saved.")}>Save</button>
+            </div>
           </div>
         </div>
 

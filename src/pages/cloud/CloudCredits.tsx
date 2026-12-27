@@ -18,11 +18,13 @@ export function CloudCredits() {
   const [pricing, setPricing] = useState<MessagingPricing | null>(null);
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
-  const [qty, setQty] = useState<Record<string, string>>({ sms_tokens: "100" });
+  const [qty, setQty] = useState<Record<string, string>>({ sms_tokens: "100", transcript_credits: "1" });
+  const [tpricing, setTpricing] = useState<{ price: number; credits: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    PlatformPaymentsService.transcriptPricing().then(setTpricing).catch(() => setTpricing(null));
     Promise.all([PlatformPaymentsService.pricing(), PlatformPaymentsService.purchases(), PlatformPaymentsService.ledger()])
       .then(([p, h, l]) => {
         setPricing(p);
@@ -36,7 +38,7 @@ export function CloudCredits() {
     setError(null);
     const n = Math.floor(Number(qty[kind]));
     if (!n || n < 1) {
-      setError("Enter how many messages you want to buy.");
+      setError("Enter how many you want to buy.");
       return;
     }
     setBusy(kind);
@@ -50,11 +52,9 @@ export function CloudCredits() {
 
   if (!pricing && !error) return <p className="text-muted">Loading...</p>;
 
-  const cards: { kind: PurchaseKind; title: string; price: number; balance: number; blurb: string }[] = pricing
-    ? [
-        { kind: "sms_tokens", title: "SMS tokens", price: pricing.sms_price, balance: pricing.sms_tokens, blurb: "1 token = 1 SMS message part (160 characters) to a parent." },
-      ]
-    : [];
+  const cards: { kind: PurchaseKind; title: string; price: number; balance: number; blurb: string; unit: string; min: number; presets: number[] }[] = [];
+  if (pricing) cards.push({ kind: "sms_tokens", title: "SMS tokens", price: pricing.sms_price, balance: pricing.sms_tokens, blurb: "1 token = 1 SMS message part (160 characters) to a parent.", unit: "messages", min: pricing.min_purchase ?? 1, presets: [100, 500, 1000, 5000] });
+  if (tpricing) cards.push({ kind: "transcript_credits", title: "Transcript credits", price: tpricing.price, balance: tpricing.credits, blurb: "1 credit = 1 official academic transcript generated for a learner.", unit: "transcripts", min: 1, presets: [1, 5, 10, 50] });
 
   return (
     <div>
@@ -66,7 +66,7 @@ export function CloudCredits() {
         {cards.map((c) => {
           const n = Math.floor(Number(qty[c.kind])) || 0;
           const total = n * c.price;
-          const min = pricing?.min_purchase ?? 1;
+          const min = c.min;
           return (
             <div className="col-md-6 col-lg-5" key={c.kind}>
               <div className="actrs-card p-3 h-100">
@@ -76,12 +76,12 @@ export function CloudCredits() {
                 </div>
                 <p className="text-muted small">{c.blurb}</p>
                 {c.price <= 0 ? (
-                  <div className="alert alert-success py-2 mb-0">Free right now - no tokens needed.</div>
+                  <div className="alert alert-success py-2 mb-0">Free right now - nothing to buy.</div>
                 ) : (
                   <>
-                    <div className="small mb-2">Price: <strong>{money(c.price)}</strong> per message (minimum {min})</div>
+                    <div className="small mb-2">Price: <strong>{money(c.price)}</strong> per {c.kind === "transcript_credits" ? "transcript" : "message"}{min > 1 ? ` (minimum ${min})` : ""}</div>
                     <div className="d-flex flex-wrap gap-1 mb-2">
-                      {[100, 500, 1000, 5000].map((p) => (
+                      {c.presets.map((p) => (
                         <button key={p} className="btn btn-sm btn-outline-secondary" onClick={() => setQty((q) => ({ ...q, [c.kind]: String(p) }))}>
                           {p.toLocaleString()}
                         </button>
@@ -95,7 +95,7 @@ export function CloudCredits() {
                         value={qty[c.kind]}
                         onChange={(e) => setQty((q) => ({ ...q, [c.kind]: e.target.value }))}
                       />
-                      <span className="input-group-text">messages</span>
+                      <span className="input-group-text">{c.unit}</span>
                     </div>
                     <button className="btn btn-primary w-100" disabled={busy !== null || n < min} onClick={() => buy(c.kind)}>
                       {busy === c.kind ? "Opening Paystack..." : `Pay ${money(total)} with Paystack`}

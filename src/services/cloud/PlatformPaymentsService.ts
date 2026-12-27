@@ -4,7 +4,7 @@
  */
 import { rest, edgeFunctions } from "@/lib/supabaseClient";
 
-export type PurchaseKind = "sms_tokens" | "whatsapp_tokens" | "report_fees";
+export type PurchaseKind = "sms_tokens" | "whatsapp_tokens" | "report_fees" | "transcript_credits";
 
 export interface MessagingPricing {
   sms_price: number;
@@ -108,6 +108,19 @@ class PlatformPaymentsServiceImpl {
     return edgeFunctions.invoke<{ checked: number; fulfilled: number }>("platform-reconcile", {});
   }
 
+  // ---- Official transcripts (prepaid, per generation) ----
+  async transcriptPricing(): Promise<{ price: number; credits: number }> {
+    const rows = await rest.rpc<Array<{ price: number; credits: number }>>("get_transcript_pricing", {});
+    return rows[0] ?? { price: 0, credits: 0 };
+  }
+  /** Uses one credit (if the school pays) and returns the numbered reference to print on the transcript. */
+  useTranscriptCredit(studentId: string) {
+    return rest.rpc<{ reference: string; paid: boolean; credits_left: number }>("use_transcript_credit", { p_student_id: studentId });
+  }
+  setTranscriptPrice(price: number): Promise<void> {
+    return rest.rpc<void>("set_transcript_price", { p_price: price });
+  }
+
   // ---- Super Admin ----
   async adminSettings(): Promise<AdminSettings> {
     const rows = await rest.rpc<AdminSettings[]>("get_payment_settings", {});
@@ -142,5 +155,6 @@ export const PlatformPaymentsService = new PlatformPaymentsServiceImpl();
 export const KIND_LABEL: Record<string, string> = {
   sms_tokens: "SMS tokens",
   whatsapp_tokens: "WhatsApp tokens (old)",
+  transcript_credits: "Transcript credits",
   report_fees: "Report fees",
 };
