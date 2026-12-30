@@ -163,19 +163,40 @@ export function CloudSchoolSignup() {
         }
       }
 
-      await auth.signUpAndSignIn(email.trim(), password);
+      // If an earlier attempt created the login but stopped before the school
+      // was set up, the email already exists. Sign in with the same password
+      // and finish the setup instead of getting stuck on "User already registered".
+      try {
+        await auth.signUpAndSignIn(email.trim(), password);
+      } catch (signUpErr) {
+        const msg = signUpErr instanceof Error ? signUpErr.message : "";
+        if (!/already (registered|been registered|exists)/i.test(msg)) throw signUpErr;
+        try {
+          await auth.signInWithPassword(email.trim(), password);
+        } catch {
+          throw new Error(
+            "This email already has an EduLink GH account. Use the password you chose before, or go to Sign in and choose Forgot password."
+          );
+        }
+      }
 
       const circuit = notListed ? customCircuit.trim() : circuitChoice === "__other__" ? customCircuit.trim() : circuitChoice;
-      await CloudSchoolSignupService.register({
-        schoolName: schoolName.trim(),
-        districtId: districtId || null,
-        districtName: notListed ? manualDistrict.trim() : undefined,
-        circuit,
-        region: region.trim(),
-        isPrivate,
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-      });
+      try {
+        await CloudSchoolSignupService.register({
+          schoolName: schoolName.trim(),
+          districtId: districtId || null,
+          districtName: notListed ? manualDistrict.trim() : undefined,
+          circuit,
+          region: region.trim(),
+          isPrivate,
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+        });
+      } catch (regErr) {
+        // Account already has its school: just sign them in.
+        const msg = regErr instanceof Error ? regErr.message : "";
+        if (!/already/i.test(msg)) throw regErr;
+      }
 
       // Puts the freshly-created profile into the shared auth context,
       // not just localStorage - every page reads profile from there.
