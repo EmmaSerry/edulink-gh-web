@@ -130,6 +130,9 @@ export function analyse(b: PBundle): Analysis {
       };
     });
 
+    // A term where nobody has a score yet (for example a term learners were only placed in) is left out.
+    if (!rows.some((r) => r.count > 0)) continue;
+
     const overallRank = competitionRank(rows, (r) => r.average);
     for (const r of rows) r.position = overallRank.get(r) ?? null;
     for (const sub of levelSubjects) {
