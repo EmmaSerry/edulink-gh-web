@@ -47,6 +47,7 @@ export function CloudPromoteSchool() {
   const [destOf, setDestOf] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [repeatOthers, setRepeatOthers] = useState(true);
+  const [makeActive, setMakeActive] = useState(true);
 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState("");
@@ -157,6 +158,12 @@ export function CloudPromoteSchool() {
   const leftBehind = totalAll - totalMoving;
   const missingDest = included.some((c) => movingIds(c).length > 0 && !destOf[c.id]);
   const sameTerm = fromTermId === toTermId;
+  const fromItem = terms.find((t) => t.term.id === fromTermId);
+  const toItem = terms.find((t) => t.term.id === toTermId);
+  const termKey = (t?: TermItem) => (t ? `${t.yearLabel}-${String(t.term.term_number).padStart(2, "0")}` : "");
+  const backward = !!fromItem && !!toItem && !sameTerm && termKey(toItem) < termKey(fromItem);
+  const needsActivate = !!toItem && !!activeTerm && toItem.term.id !== activeTerm.id;
+  const toLabel = toItem ? `${toItem.yearLabel} - ${toItem.term.term_name}` : "";
   const canRun = !running && totalMoving > 0 && !missingDest && !!toTermId && !!toYearId && !(mode === "term" && sameTerm);
 
   const toggleClass = (id: string) => setSkipClass((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -166,7 +173,7 @@ export function CloudPromoteSchool() {
   /* ---------------- run ---------------- */
   async function run() {
     const verb = mode === "term" ? "move to the next term" : "promote to the next class";
-    if (!window.confirm(`${totalMoving} learner${totalMoving === 1 ? "" : "s"} in ${included.length} class${included.length === 1 ? "" : "es"} will ${verb}.${leftBehind > 0 ? `\n${leftBehind} left out ${mode === "promote" && repeatOthers ? "will repeat their class" : "will not be moved"}.` : ""}\n\nTheir earlier scores and records are kept in each learner's academic history. Continue?`)) return;
+    if (!window.confirm(`${totalMoving} learner${totalMoving === 1 ? "" : "s"} in ${included.length} class${included.length === 1 ? "" : "es"} will ${verb}.${leftBehind > 0 ? `\n${leftBehind} left out ${mode === "promote" && repeatOthers ? "will repeat their class" : "will not be moved"}.` : ""}${needsActivate && makeActive ? `\n${toLabel} will become the active term.` : ""}\n\nTheir earlier scores and records are kept in each learner's academic history. Continue?`)) return;
     setRunning(true);
     setReport(null);
     const problems: string[] = [];
@@ -209,6 +216,14 @@ export function CloudPromoteSchool() {
             if (r.ok) left++;
             else problems.push(`${c.name} (repeat) - ${nameOf(stay.find((s) => s.id === r.studentId) ?? ({ first_name: r.studentId, middle_name: null, last_name: "" } as StudentRow))}: ${r.message}`);
           });
+        }
+      }
+      if (needsActivate && makeActive && moved + left > 0 && toItem) {
+        try {
+          await CloudTermService.setActive(toItem.term.id);
+          setActiveTerm(toItem.term);
+        } catch (e) {
+          problems.push(`Learners were moved, but ${toLabel} could not be made the active term: ${e instanceof Error ? e.message : "unknown error"}`);
         }
       }
       setReport({ moved, left, problems });
@@ -278,6 +293,17 @@ export function CloudPromoteSchool() {
           </div>
         </div>
         {mode === "term" && sameTerm && <div className="text-danger small mt-2">Choose a different term to move to.</div>}
+        {backward && (
+          <div className="alert alert-info py-2 small mt-3 mb-0">
+            You are moving learners <strong>back</strong> to an earlier term. That is fine, for example to undo a mistake. Their records are kept.
+          </div>
+        )}
+        {needsActivate && (
+          <div className="form-check mt-3">
+            <input className="form-check-input" type="checkbox" id="mkact" checked={makeActive} onChange={(e) => setMakeActive(e.target.checked)} />
+            <label className="form-check-label" htmlFor="mkact">Also make <strong>{toLabel || "this term"}</strong> the active term (recommended)</label>
+          </div>
+        )}
       </div>
 
       <div className="actrs-card p-0 mb-3">

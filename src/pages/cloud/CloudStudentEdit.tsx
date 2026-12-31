@@ -7,6 +7,8 @@ import { CloudEnrollmentService } from "@services/cloud/EnrollmentService";
 import { CloudClassService } from "@services/cloud/ClassService";
 import { CloudLevelService } from "@services/cloud/LevelService";
 import { CloudPromotionService } from "@services/cloud/PromotionService";
+import { CloudAcademicYearService } from "@services/cloud/AcademicYearService";
+import { CloudTermService } from "@services/cloud/TermService";
 import { rest } from "@/lib/supabaseClient";
 import { PhotoPickerField } from "@components/PhotoPickerField";
 import { DeleteLearnerCard } from "@components/DeleteLearnerCard";
@@ -125,6 +127,37 @@ export function CloudStudentEdit() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveSaved, setMoveSaved] = useState(false);
 
+  // Move this one learner to another term (forward or back)
+  const [termOptions, setTermOptions] = useState<Array<{ id: string; yearId: string; label: string; active: boolean }>>([]);
+  const [termMoveId, setTermMoveId] = useState("");
+  const [termMoveClassId, setTermMoveClassId] = useState("");
+  const [termMoving, setTermMoving] = useState(false);
+  const [termMoveMsg, setTermMoveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const sid = profile?.school_id;
+    if (!sid) return;
+    (async () => {
+      try {
+        const yrs = await CloudAcademicYearService.list(sid);
+        const per = await Promise.all(
+          yrs.map((y) =>
+            CloudTermService.list(y.id, sid).then((ts) =>
+              ts.map((t) => ({ id: t.id, yearId: y.id, label: `${y.label} - ${t.term_name}`, active: t.is_active === true, key: `${y.label}-${String(t.term_number).padStart(2, "0")}` }))
+            )
+          )
+        );
+        setTermOptions(per.flat().sort((a, b) => b.key.localeCompare(a.key)));
+      } catch {
+        /* the term list is optional on this page */
+      }
+    })();
+  }, [profile?.school_id]);
+
+  useEffect(() => {
+    if (enrollment && !termMoveClassId) setTermMoveClassId(enrollment.class_id);
+  }, [enrollment, termMoveClassId]);
+
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -182,6 +215,42 @@ export function CloudStudentEdit() {
       setMoveError(err instanceof Error ? err.message : "Could not move this pupil.");
     } finally {
       setMoving(false);
+    }
+  }
+
+  async function handleMoveTerm() {
+    const target = termOptions.find((t) => t.id === termMoveId);
+    const dest = classById.get(termMoveClassId);
+    if (!id || !enrollment || !target || !dest) return;
+    setTermMoving(true);
+    setTermMoveMsg(null);
+    try {
+      const res = await CloudPromotionService.bulkPromote({
+        fromClassId: enrollment.class_id,
+        studentIds: [id],
+        outcome: "TRANSFERRED",
+        toClassId: dest.id,
+        toAcademicYearId: target.yearId,
+        toTermId: target.id,
+      });
+      const r = res[0];
+      if (r && !r.ok) throw new Error(r.message ?? "Could not move this learner.");
+      const [newEnrollment, newHistory] = await Promise.all([
+        CloudEnrollmentService.getCurrentEnrollment(id),
+        CloudPromotionService.getHistoryForStudent(id),
+      ]);
+      setEnrollment(newEnrollment);
+      setHistory(newHistory);
+      setTermMoveMsg({
+        ok: true,
+        text: target.active
+          ? `Moved to ${target.label}.`
+          : `Placed in ${target.label}. This learner will show there once that term is made the active term (Move learners on, or Settings).`,
+      });
+    } catch (err) {
+      setTermMoveMsg({ ok: false, text: err instanceof Error ? err.message : "Could not move this learner." });
+    } finally {
+      setTermMoving(false);
     }
   }
 
@@ -435,6 +504,39 @@ export function CloudStudentEdit() {
                 This corrects placement for the current term right away. To promote a whole class to a new
                 academic year, use Settings → Classes → Promote instead.
               </p>
+              {enrollment && termOptions.length > 1 && (
+                <div className="mt-3 pt-3 border-top">
+                  <h3 className="h6 small fw-bold mb-2">Move this learner to another term</h3>
+                  {termMoveMsg && (
+                    <div className={`alert ${termMoveMsg.ok ? "alert-success" : "alert-danger"} py-2`} role="status">{termMoveMsg.text}</div>
+                  )}
+                  <div className="row g-3 align-items-end">
+                    <div className="col-md-4">
+                      <label className="form-label small">Term</label>
+                      <select className="form-select" value={termMoveId} onChange={(e) => setTermMoveId(e.target.value)}>
+                        <option value="">Select…</option>
+                        {termOptions.map((t) => (
+                          <option key={t.id} value={t.id}>{t.label}{t.active ? " (active)" : ""}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small">Class in that term</label>
+                      <select className="form-select" value={termMoveClassId} onChange={(e) => setTermMoveClassId(e.target.value)}>
+                        {classes.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-4">
+                      <button type="button" className="btn btn-outline-primary" disabled={!termMoveId || !termMoveClassId || termMoving} onClick={handleMoveTerm}>
+                        {termMoving ? "Moving…" : "Move to this term"}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-muted small mb-0 mt-2">Works forwards or backwards. Earlier records are kept.</p>
+                </div>
+              )}
             </>
           )}
           {history.length > 0 && (
