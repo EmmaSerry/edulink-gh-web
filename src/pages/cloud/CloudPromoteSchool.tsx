@@ -109,10 +109,10 @@ export function CloudPromoteSchool() {
   /* destination terms for the chosen destination year */
   const destTerms = useMemo(() => terms.filter((t) => t.term.academic_year_id === toYearId), [terms, toYearId]);
 
-  async function reloadRosters(termId: string) {
+  async function reloadRosters(termId: string, destTermId?: string) {
     setRosterLoading(true);
     try {
-      setRosters(await SchoolPromotionService.rosterByClass(termId));
+      setRosters(await SchoolPromotionService.rosterByClass(termId, destTermId));
       setSkipClass(new Set());
       setSkipLearner(new Set());
     } catch (e) {
@@ -212,7 +212,7 @@ export function CloudPromoteSchool() {
         }
       }
       setReport({ moved, left, problems });
-      await reloadRosters(fromTermId);
+      await reloadRosters(fromTermId, toTermId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -259,7 +259,7 @@ export function CloudPromoteSchool() {
         <div className="row g-3">
           <div className="col-md-4">
             <label className="form-label small mb-1">Moving learners FROM</label>
-            <select className="form-select" value={fromTermId} onChange={(e) => { setFromTermId(e.target.value); void reloadRosters(e.target.value); }}>
+            <select className="form-select" value={fromTermId} onChange={(e) => { setFromTermId(e.target.value); void reloadRosters(e.target.value, toTermId); }}>
               {terms.map((t) => <option key={t.term.id} value={t.term.id}>{t.yearLabel} - {t.term.term_name}</option>)}
             </select>
           </div>
@@ -271,7 +271,7 @@ export function CloudPromoteSchool() {
           </div>
           <div className="col-md-4">
             <label className="form-label small mb-1">TO term</label>
-            <select className="form-select" value={toTermId} onChange={(e) => setToTermId(e.target.value)}>
+            <select className="form-select" value={toTermId} onChange={(e) => { setToTermId(e.target.value); void reloadRosters(fromTermId, e.target.value); }}>
               <option value="">Choose…</option>
               {destTerms.map((t) => <option key={t.term.id} value={t.term.id}>{t.term.term_name}{t.term.id === activeTerm.id ? " (active)" : ""}</option>)}
             </select>
