@@ -304,6 +304,16 @@ export function CloudSidebar() {
           })}
         </ul>
       </nav>
+      <a
+        href="https://t.me/+dt4r1yBViZZiZDFk"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="d-flex align-items-center gap-2 px-2 py-2 mb-2 rounded text-white text-decoration-none"
+        style={{ background: "rgba(34,158,217,0.25)" }}
+      >
+        <i className="bi bi-telegram" />
+        <span className="small">Join our Telegram: videos &amp; guides</span>
+      </a>
       <div className="text-white-50 small px-1">EduLink GH &middot; Phase 1</div>
     </aside>
   );

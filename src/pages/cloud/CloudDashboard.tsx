@@ -141,6 +141,14 @@ export function CloudDashboard() {
         </div>
       )}
 
+      <div className="actrs-card p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+          <div className="fw-semibold"><i className="bi bi-telegram me-2" />New to a feature? Learn it in minutes</div>
+          <div className="text-muted small">Join our Telegram page for how-to videos, step-by-step guides and updates on EduLink GH.</div>
+        </div>
+        <a href="https://t.me/+dt4r1yBViZZiZDFk" target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">Join on Telegram</a>
+      </div>
+
       <div className="row g-3 mb-4">
         <div className="col-sm-6 col-lg-4">
           <div className="actrs-card p-3 h-100">
