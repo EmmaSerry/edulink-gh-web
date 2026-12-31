@@ -7,19 +7,12 @@ import { rest } from "@/lib/supabaseClient";
 import type { EnrollmentRow, StudentRow } from "@/types/database";
 
 class SchoolPromotionServiceImpl {
-  /** Every ACTIVE learner placed in each class for a term, leaving out learners
-   *  who already have a placement in the destination term (so they disappear
-   *  from the list once they have been moved). */
-  async rosterByClass(termId: string, destTermId?: string): Promise<Map<string, StudentRow[]>> {
+  /** Every ACTIVE learner currently placed in each class for a term. */
+  async rosterByClass(termId: string): Promise<Map<string, StudentRow[]>> {
     const enrollments = await rest.select<EnrollmentRow>("enrollments", {
-      filters: { term_id: `eq.${termId}` },
+      filters: { term_id: `eq.${termId}`, is_current: "eq.true" },
     });
-    let already = new Set<string>();
-    if (destTermId && destTermId !== termId) {
-      const dest = await rest.select<EnrollmentRow>("enrollments", { filters: { term_id: `eq.${destTermId}` } });
-      already = new Set(dest.map((e) => e.student_id));
-    }
-    const classOf = new Map(enrollments.filter((e) => !already.has(e.student_id)).map((e) => [e.student_id, e.class_id]));
+    const classOf = new Map(enrollments.map((e) => [e.student_id, e.class_id]));
     const ids = Array.from(classOf.keys());
     const students: StudentRow[] = [];
     for (let i = 0; i < ids.length; i += 80) {
