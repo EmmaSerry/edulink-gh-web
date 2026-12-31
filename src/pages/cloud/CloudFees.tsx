@@ -3,6 +3,7 @@ import { useCloudAuth } from "@contexts/CloudAuthContext";
 import { CloudSchoolService } from "@services/cloud/SchoolService";
 import { CloudTermService } from "@services/cloud/TermService";
 import { CloudLevelService } from "@services/cloud/LevelService";
+import { CloudAcademicYearService } from "@services/cloud/AcademicYearService";
 import { CloudFeeService } from "@services/cloud/FeeService";
 import type {
   SchoolRow,
@@ -46,6 +47,12 @@ export function CloudFees() {
   const [school, setSchool] = useState<SchoolRow | null>(null);
   const [loadingSchool, setLoadingSchool] = useState(true);
   const [activeTerm, setActiveTerm] = useState<TermRow | null>(null);
+  // Any term can be managed: the page opens on the active term, and the picker switches to another one.
+  const [terms, setTerms] = useState<Array<{ term: TermRow; label: string; key: string }>>([]);
+  const [viewTermId, setViewTermId] = useState("");
+  const [copyFromId, setCopyFromId] = useState("");
+  const [copying, setCopying] = useState(false);
+  const viewTerm: TermRow | null = terms.find((t) => t.term.id === viewTermId)?.term ?? activeTerm;
   const [levels, setLevels] = useState<LevelRow[]>([]);
   const [structures, setStructures] = useState<FeeStructureRow[]>([]);
   const [overview, setOverview] = useState<SchoolFeeOverviewRow[] | null>(null);
@@ -83,22 +90,80 @@ export function CloudFees() {
 
   useEffect(() => {
     if (!schoolId || !school?.is_private) return;
-    CloudTermService.getActive(schoolId).then(setActiveTerm);
+    CloudTermService.getActive(schoolId).then((t) => {
+      setActiveTerm(t);
+      if (t) setViewTermId((cur) => cur || t.id);
+    });
     CloudLevelService.list(schoolId).then(setLevels);
+    CloudAcademicYearService.list(schoolId)
+      .then((yrs) =>
+        Promise.all(
+          yrs.map((y) =>
+            CloudTermService.list(y.id, schoolId).then((ts) =>
+              ts.map((t) => ({ term: t, label: `${y.label} - ${t.term_name}`, key: `${y.label}-${String(t.term_number).padStart(2, "0")}` }))
+            )
+          )
+        )
+      )
+      .then((per) => setTerms(per.flat().sort((a, b) => b.key.localeCompare(a.key))))
+      .catch(() => setTerms([]));
   }, [schoolId, school?.is_private]);
 
   function loadStructures() {
-    if (!schoolId || !activeTerm) return;
-    CloudFeeService.listStructures(schoolId, activeTerm.id).then(setStructures);
+    if (!schoolId || !viewTerm) return;
+    CloudFeeService.listStructures(schoolId, viewTerm.id).then(setStructures);
   }
 
   function loadOverview() {
-    if (!schoolId || !activeTerm) return;
-    CloudFeeService.getSchoolFeeOverview(schoolId, activeTerm.id).then(setOverview);
+    if (!schoolId || !viewTerm) return;
+    CloudFeeService.getSchoolFeeOverview(schoolId, viewTerm.id).then(setOverview);
   }
 
-  useEffect(loadStructures, [schoolId, activeTerm]);
-  useEffect(loadOverview, [schoolId, activeTerm]);
+  useEffect(() => {
+    setView("overview");
+    setStructures([]);
+    setOverview(null);
+    setGenerateMessage(null);
+    setEditingId(null);
+    setCopyFromId("");
+    loadStructures();
+    loadOverview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schoolId, viewTerm?.id]);
+
+  /** Copies every fee of another term into the term being viewed (fees that already exist here are skipped). */
+  async function handleCopyFees() {
+    if (!schoolId || !viewTerm || !copyFromId) return;
+    const from = terms.find((t) => t.term.id === copyFromId);
+    if (!window.confirm(`Copy all fees from ${from?.label ?? "that term"} into ${viewTerm.term_name}? You can then change any amount.`)) return;
+    setCopying(true);
+    setError(null);
+    setGenerateMessage(null);
+    try {
+      const source = await CloudFeeService.listStructures(schoolId, copyFromId);
+      const have = new Set(structures.map((s) => `${s.name.trim().toLowerCase()}|${s.level_id ?? ""}`));
+      let added = 0;
+      for (const s of source) {
+        if (have.has(`${s.name.trim().toLowerCase()}|${s.level_id ?? ""}`)) continue;
+        await CloudFeeService.createStructure({
+          schoolId,
+          academicYearId: viewTerm.academic_year_id,
+          termId: viewTerm.id,
+          levelId: s.level_id,
+          name: s.name,
+          amount: s.amount,
+        });
+        added++;
+      }
+      setCopyFromId("");
+      loadStructures();
+      setGenerateMessage(added > 0 ? `Copied ${added} fee${added === 1 ? "" : "s"}. Change any amount with Edit, then press "Generate this term's fees".` : "Nothing new to copy: those fees are already here.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not copy the fees.");
+    } finally {
+      setCopying(false);
+    }
+  }
 
   const levelName = useMemo(() => {
     const map = new Map(levels.map((l) => [l.id, l.name]));
@@ -107,14 +172,14 @@ export function CloudFees() {
 
   async function handleAddStructure(e: FormEvent) {
     e.preventDefault();
-    if (!schoolId || !activeTerm || !newName.trim() || !newAmount) return;
+    if (!schoolId || !viewTerm || !newName.trim() || !newAmount) return;
     setSavingStructure(true);
     setError(null);
     try {
       await CloudFeeService.createStructure({
         schoolId,
-        academicYearId: activeTerm.academic_year_id,
-        termId: activeTerm.id,
+        academicYearId: viewTerm.academic_year_id,
+        termId: viewTerm.id,
         levelId: newLevelId || null,
         name: newName.trim(),
         amount: Number(newAmount),
@@ -174,12 +239,12 @@ export function CloudFees() {
   }
 
   async function handleGenerate() {
-    if (!schoolId || !activeTerm) return;
+    if (!schoolId || !viewTerm) return;
     setGenerating(true);
     setGenerateMessage(null);
     setError(null);
     try {
-      const result = await CloudFeeService.generateTermFees(schoolId, activeTerm.id);
+      const result = await CloudFeeService.generateTermFees(schoolId, viewTerm.id);
       setGenerateMessage(
         result.created > 0
           ? `Created ${result.created} new fee record${result.created === 1 ? "" : "s"}.`
@@ -197,7 +262,7 @@ export function CloudFees() {
     setSelectedClass({ id: classId, name: className });
     setClassStudents(null);
     setView("class");
-    if (activeTerm) CloudFeeService.getClassFeeOverview(classId, activeTerm.id).then(setClassStudents);
+    if (viewTerm) CloudFeeService.getClassFeeOverview(classId, viewTerm.id).then(setClassStudents);
   }
 
   function openStudent(studentId: string, studentName: string) {
@@ -205,12 +270,12 @@ export function CloudFees() {
     setStudentFees(null);
     setView("student");
     setPayingFor(null);
-    if (activeTerm) CloudFeeService.getStudentFeeSummary(studentId, activeTerm.id).then(setStudentFees);
+    if (viewTerm) CloudFeeService.getStudentFeeSummary(studentId, viewTerm.id).then(setStudentFees);
   }
 
   function refreshStudent() {
-    if (activeTerm && selectedStudent) {
-      CloudFeeService.getStudentFeeSummary(selectedStudent.id, activeTerm.id).then(setStudentFees);
+    if (viewTerm && selectedStudent) {
+      CloudFeeService.getStudentFeeSummary(selectedStudent.id, viewTerm.id).then(setStudentFees);
     }
   }
 
@@ -266,9 +331,20 @@ export function CloudFees() {
   return (
     <div>
       <h1 className="h4 mb-1">Fees</h1>
-      <p className="text-muted mb-4">
-        {activeTerm.term_name} - set what's owed, generate this term's invoices, and log payments as they come in.
+      <p className="text-muted mb-3">
+        {viewTerm?.term_name ?? activeTerm.term_name} - set what's owed, generate this term's invoices, and log payments as they come in.
       </p>
+
+      {terms.length > 1 && (
+        <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <label className="small text-muted mb-0" htmlFor="feeTerm">Term:</label>
+          <select id="feeTerm" className="form-select form-select-sm" style={{ width: "auto" }} value={viewTerm?.id ?? ""} onChange={(e) => setViewTermId(e.target.value)}>
+            {terms.map((t) => (
+              <option key={t.term.id} value={t.term.id}>{t.label}{t.term.id === activeTerm.id ? " (active)" : ""}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {error && <div className="alert alert-danger py-2">{error}</div>}
 
@@ -276,6 +352,20 @@ export function CloudFees() {
         <>
           <div className="actrs-card p-4 mb-4">
             <h2 className="h6 fw-bold mb-3">This term's fees</h2>
+            {structures.length === 0 && terms.length > 1 && (
+              <div className="alert alert-info py-2 d-flex flex-wrap align-items-center gap-2">
+                <span className="small">Starting a new term? Copy last term's fees, then change any amount.</span>
+                <select className="form-select form-select-sm" style={{ width: "auto" }} value={copyFromId} onChange={(e) => setCopyFromId(e.target.value)}>
+                  <option value="">Copy fees from…</option>
+                  {terms.filter((t) => t.term.id !== viewTerm?.id).map((t) => (
+                    <option key={t.term.id} value={t.term.id}>{t.label}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-primary btn-sm" disabled={!copyFromId || copying} onClick={handleCopyFees}>
+                  {copying ? "Copying…" : "Copy fees"}
+                </button>
+              </div>
+            )}
             {structures.length === 0 ? (
               <p className="text-muted small mb-3">No fees set up for this term yet.</p>
             ) : (
